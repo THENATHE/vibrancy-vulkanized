@@ -1,0 +1,50 @@
+# Credits
+
+## The Typhothanian, author of Vibrancy
+
+This fork exists because The Typhothanian built Vibrancy and chose to share it under the MIT licence. Thank you.
+
+The hard part of this mod is his. In particular:
+
+- the idea, and the restraint behind it: coloured light and true shadows that still look like Minecraft;
+- the shadow-mapped block light renderer in v6, which draws from Sodium's own terrain buffers instead of building a second copy of the world;
+- the software ray tracer of the 4.x versions, which traces shadows to the texel in a fragment shader;
+- subtle lights, entity shadows, tinted light through coloured blocks, specular reflections, and sun and moon shadows;
+- the light data for the game's blocks, and hundreds of hand-prepared material, reflection and transmission textures;
+- the artwork in this repository;
+- Big Shot Lib, the rendering library behind the 4.x versions, whose fog handling is a reference for this fork.
+
+His public repository, with its full history and experimental branches, made it possible to understand not only how things work but why they changed.
+
+- Source: https://github.com/TheTypholorian/vibrancy
+- Modrinth: https://modrinth.com/mod/vibrancy
+- Big Shot Lib: https://github.com/TheTypholorian/big_shot_lib
+
+If you enjoy this fork, please visit the original.
+
+Vibrancy is Copyright (c) 2026 The Typhothanian, MIT licence. The full text is in [LICENSE](LICENSE) and must stay with every copy. The upstream history also contains commits by "Starman"; thank you too.
+
+The original author is not involved in this fork and has not endorsed it. Its faults are ours.
+
+## Fork
+
+Vibrancy: Vulkanized is maintained by THENATHE. Fork changes are also under the MIT licence.
+
+## Projects the mod depends on
+
+| Project | By | Used for |
+|---|---|---|
+| [Sodium](https://github.com/CaffeineMC/sodium) | CaffeineMC and contributors | Terrain rendering. The mod reads Sodium's meshes and could not work this way without it |
+| [Fabric Loader and Fabric API](https://fabricmc.net) | FabricMC | Mod loading, rendering events, resource loading |
+| [Fabric Language Kotlin](https://github.com/FabricMC/fabric-language-kotlin) | FabricMC | Kotlin support |
+| [Mixin](https://github.com/SpongePowered/Mixin) and [MixinExtras](https://github.com/LlamaLad7/MixinExtras) | SpongePowered; LlamaLad7 | Changes to game code |
+
+## Build and development tools
+
+These appear in the v6 build files: Gradle, Kotlin and KSP, Fabric Loom, [Stonecutter](https://stonecutter.kikugie.dev) and Fletching Table by KikuGie, ModStitch by isXander, Mod Publish Plugin by modmuss50, the dotenv Gradle plugin by klahap, and [spark](https://spark.lucko.me) by lucko for profiling.
+
+## Referenced by 4.3.8
+
+These are not dependencies of v6. Versions 4.x worked with them, and the fork may again: YetAnotherConfigLib by isXander, Mod Menu by TerraformersMC, Sable by ryanhcode, Create and Flywheel.
+
+Each project has its own licence. Update this page when a dependency is added or removed.
