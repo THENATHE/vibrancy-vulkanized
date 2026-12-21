@@ -8,6 +8,7 @@ import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.QuadIndices
+import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
@@ -17,6 +18,7 @@ import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
@@ -267,6 +269,13 @@ object Vibrancy : ClientModInitializer {
             VibrancyDebugInfo.selectedLight = null
             sectionsChangedLastFrame = sectionsChangedThisFrame
             sectionsChangedThisFrame = 0
+        }
+
+        ClientLifecycleEvents.CLIENT_STOPPING.register {
+            BlockLightRenderer.close()
+            SkyLight.shadows.close()
+            EntityGeometry.close()
+            SubtleLightAtlas.close()
         }
 
         val resources = ResourceLoader.get(PackType.CLIENT_RESOURCES)

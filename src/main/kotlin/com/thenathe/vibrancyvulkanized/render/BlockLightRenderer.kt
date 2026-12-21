@@ -47,8 +47,11 @@ object BlockLightRenderer {
         private set
 
     /** Black, for models without a material texture. */
-    val noMaterial: GpuTextureView by lazy {
-        ShadowMap(1, 1, true, "No material").also { map -> map.update({ "Clear missing material" }, Vector4f(0f)) { } }.color
+    val noMaterial: GpuTextureView
+        get() = noMaterialMap.color
+
+    private val noMaterialMap by lazy {
+        ShadowMap(1, 1, true, "No material").also { map -> map.update({ "Clear missing material" }, Vector4f(0f)) { } }
     }
 
     /** For everything that happens outside of render passes. */
@@ -143,6 +146,14 @@ object BlockLightRenderer {
     fun release(light: RaytracedLight) {
         shadows.release(light)
         EntityShadowMaps.release(light)
+    }
+
+    /** When the game exits. */
+    fun close() {
+        shadows.close()
+        EntityShadowMaps.close()
+        noMaterialMap.close()
+        ShadowMap.empty.close()
     }
 
     fun bindTerrainTextures(pass: RenderPass) {

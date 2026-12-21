@@ -75,6 +75,11 @@ object SubtleLightAtlas {
         }
     }
 
+    fun close() {
+        pages.forEach { it.close() }
+        pages.clear()
+    }
+
     /** The grid being filled at the moment, there is only ever one. */
     object Grid {
         private val data: ByteBuffer = MemoryUtil.memCalloc(TILE_WIDTH * TILE_HEIGHT * 4)

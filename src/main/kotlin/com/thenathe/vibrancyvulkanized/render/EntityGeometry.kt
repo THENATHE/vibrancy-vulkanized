@@ -310,4 +310,6 @@ object EntityGeometry {
             uploaded = false
         }
     }
+
+    fun close() = vertices.close()
 }

@@ -100,4 +100,9 @@ object EntityShadowMaps {
     fun release(light: RaytracedLight) {
         maps.remove(light)?.let { pool.release(it) }
     }
+
+    fun close() {
+        maps.keys.toList().forEach(::release)
+        pool.close()
+    }
 }
