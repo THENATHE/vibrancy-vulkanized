@@ -159,7 +159,11 @@ object Vibrancy : ClientModInitializer {
     @JvmStatic
     fun onSectionChanged(section: RenderSection) {
         sectionsChangedThisFrame++
-        (section.region as RenderRegionExt?)?.`vibrancy$getBlockLightStorage`()?.updateLights(section)
+        (section.region as RenderRegionExt?)?.let {
+            it.`vibrancy$onGeometryChanged`()
+            it.`vibrancy$getBlockLightStorage`().updateLights(section)
+        }
+
         invalidateLightsNear(section)
     }
 

@@ -37,6 +37,11 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
         return vibrancy$geometryVersion;
     }
 
+    @Override
+    public void vibrancy$onGeometryChanged() {
+        vibrancy$geometryVersion++;
+    }
+
     @Inject(
             method = "delete",
             at = @At("TAIL")

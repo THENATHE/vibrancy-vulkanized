@@ -31,27 +31,32 @@ class BlockLightStorage(
         val lights = mutableListOf<Pair<BlockPos, BlockState>>()
         var hasSubtleLights = false
         val registry = BlockLightType.Raytraced.registry
+        val subtleRegistry = BlockLightType.Subtle.registry
         val chunk = level.getChunk(section.chunkX, section.chunkZ)
         val yIndex = chunk.getSectionIndexFromSectionY(section.chunkY)
 
         if (yIndex in chunk.sections.indices) {
             val chunkSection = chunk.getSection(yIndex)
 
-            if (chunkSection.maybeHas(registry::containsKey)) {
+            // the palette can still list blocks that are no longer there
+            val maybeRaytraced = chunkSection.maybeHas(registry::containsKey)
+            val maybeSubtle = chunkSection.maybeHas(subtleRegistry::containsKey)
+
+            if (maybeRaytraced || maybeSubtle) {
                 repeat(16) { x ->
                     repeat(16) { y ->
                         repeat(16) { z ->
                             val state = chunkSection.getBlockState(x, y, z)
 
-                            if (registry.containsKey(state)) {
+                            if (maybeRaytraced && registry.containsKey(state)) {
                                 lights.add(BlockPos(x + section.originX, y + section.originY, z + section.originZ) to state)
                             }
+
+                            hasSubtleLights = hasSubtleLights || subtleRegistry.containsKey(state)
                         }
                     }
                 }
             }
-
-            hasSubtleLights = chunkSection.maybeHas(BlockLightType.Subtle.registry::containsKey)
         }
 
         for ((pos, state) in lights) {

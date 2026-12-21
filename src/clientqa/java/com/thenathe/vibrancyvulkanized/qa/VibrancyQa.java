@@ -1,0 +1,327 @@
+package com.thenathe.vibrancyvulkanized.qa;
+
+import com.google.gson.GsonBuilder;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.thenathe.vibrancyvulkanized.VibrancySettings;
+import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer;
+import com.thenathe.vibrancyvulkanized.render.DrawMode;
+import com.thenathe.vibrancyvulkanized.render.EntityShadowMaps;
+import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.typho.vibrancy.SkyLight;
+import net.typho.vibrancy.storage.RaytracedLight;
+import net.typho.vibrancy.storage.SubtleLightStorage;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Builds a small scene for every feature in a flat world, checks the renderer's counters and takes pictures. */
+public final class VibrancyQa implements FabricClientGameTest {
+    private final Map<String, Object> checks = new LinkedHashMap<>();
+    private final List<String> failures = new ArrayList<>();
+    private ClientGameTestContext context;
+    private TestSingleplayerContext game;
+
+    @Override
+    public void runTest(ClientGameTestContext context) {
+        this.context = context;
+        String scenario = System.getProperty("vibrancy.qa.scenario", "all");
+        String[] size = System.getProperty("vibrancy.qa.size", "854x480").split("x");
+        String drawMode = System.getProperty("vibrancy.qa.drawMode");
+
+        try {
+            context.getInput().resizeWindow(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
+            checks.put("device", context.computeOnClient(client -> RenderSystem.getDevice().getDeviceInfo().toString()));
+
+            if (drawMode != null) {
+                context.runOnClient(client -> DrawMode.setCurrent(DrawMode.valueOf(drawMode)));
+            }
+
+            checks.put("draw mode", context.computeOnClient(client -> DrawMode.getCurrent().name()));
+            game = context.worldBuilder().create();
+            game.getConnection().waitForChunksRender();
+            command("gamerule advance_time false");
+            command("gamerule advance_weather false");
+            command("gamerule spawn_mobs false");
+            command("gamerule random_tick_speed 0");
+            command("gamemode spectator @a");
+        command("gamerule send_command_feedback false");
+            command("kill @e[type=!player]");
+
+            if (scenario.equals("bench")) {
+                bench();
+            } else {
+                if (scenario.equals("sky")) { sky(); game.close(); write(); return; }
+                blockLights();
+                tint();
+                entities();
+                animated();
+                subtle();
+                sky();
+                reload();
+            }
+
+            game.close();
+        } catch (Throwable problem) {
+            problem.printStackTrace();
+            check("finished without an exception", false, problem);
+        }
+
+        write();
+    }
+
+    private void blockLights() {
+        command("time set midnight");
+        clear();
+        command("fill -8 -60 12 8 -55 12 white_concrete");
+        command("setblock 0 -60 6 torch");
+        command("fill 2 -60 6 2 -59 6 oak_fence");
+        command("setblock -2 -60 7 oak_stairs");
+        command("setblock -1 -60 8 ladder[facing=north]");
+        command("setblock 1 -60 8 stone_brick_wall");
+        command("setblock -3 -60 5 oak_leaves[persistent=true]");
+        command("setblock 4 -60 8 soul_torch");
+        stand(0.5, -57.5, -1.5, 0, 22);
+        both("block-light");
+        check("lights rendered", BlockLightRenderer.INSTANCE.getRendered() == 2, BlockLightRenderer.INSTANCE.getRendered());
+
+        command("setblock 0 -59 5 stone");
+        command("setblock -2 -60 7 air");
+        context.waitTicks(10);
+        picture("block-light-after-change");
+
+        command("setblock 4 -60 8 air");
+        context.waitTicks(10);
+        check("a removed light is gone", BlockLightRenderer.INSTANCE.getTotal() == 1 && RaytracedLight.Companion.getCount() == 1,
+                BlockLightRenderer.INSTANCE.getTotal() + "/" + RaytracedLight.Companion.getCount());
+
+        // across the borders of chunks and sections, and below zero
+        clear();
+        command("setblock -1 -60 15 torch");
+        command("setblock 1 -60 17 stone");
+        command("setblock -3 -60 14 stone");
+        stand(-0.5, -53, 8.5, 0, 45);
+        both("block-light-borders");
+    }
+
+    private void tint() {
+        clear();
+        command("setblock 0 -60 6 torch");
+        command("fill -3 -60 8 -2 -59 8 red_stained_glass");
+        command("fill -1 -60 8 0 -59 8 lime_stained_glass");
+        command("fill 1 -60 8 2 -59 8 blue_stained_glass_pane");
+        command("fill -8 -60 12 8 -55 12 white_concrete");
+        stand(0.5, -56, 0.5, 0, 25);
+        both("tint");
+    }
+
+    private void entities() {
+        clear();
+        command("fill -8 -60 12 8 -55 12 white_concrete");
+        command("setblock 0 -60 5 torch");
+        command("setblock 3 -60 7 chest");
+        command("summon armor_stand -1.5 -60 7.5 {NoGravity:1b,ShowArms:1b,equipment:{chest:{id:\"iron_chestplate\"},head:{id:\"diamond_helmet\"}}}");
+        command("summon pig 1.5 -60 7.5 {NoAI:1b,Rotation:[90f,0f]}");
+        stand(0.5, -57.5, -1.5, 0, 22);
+        both("entities");
+        check("entity shadow maps", EntityShadowMaps.INSTANCE.getCount() == 1, EntityShadowMaps.INSTANCE.getCount());
+        command("kill @e[type=!player]");
+        command("setblock 3 -60 7 air");
+        context.waitTicks(30);
+        command("kill @e[type=!player]"); // what they dropped
+        context.waitTicks(10);
+        check("entity shadows end with their source", EntityShadowMaps.INSTANCE.getCount() == 0, EntityShadowMaps.INSTANCE.getCount());
+        picture("entities-gone");
+    }
+
+    private void animated() {
+        clear();
+        command("fill -6 -60 3 6 -60 12 white_concrete");
+        command("fill -5 -60 4 5 -60 11 water");
+        command("setblock 0 -61 7 lantern");
+        command("fill -6 -59 12 6 -55 12 white_concrete");
+        stand(0.5, -56, 0.5, 0, 30);
+        both("water-1");
+        context.waitTicks(20);
+        picture("water-2");
+    }
+
+    private void subtle() {
+        clear();
+        command("fill -8 -60 12 8 -55 12 white_concrete");
+        command("setblock -4 -60 8 redstone_torch");
+        command("setblock -1 -60 8 sea_lantern");
+        command("setblock 1 -60 8 magma_block");
+        command("setblock 4 -60 15 redstone_block");
+        command("setblock 4 -60 8 deepslate_redstone_ore[lit=true]");
+        command("setblock 6 -60 8 brewing_stand");
+        stand(0.5, -57.5, 1.5, 0, 25);
+        both("subtle");
+        check("subtle sections rendered", SubtleLightStorage.INSTANCE.getRendered() > 0, SubtleLightStorage.INSTANCE.getRendered());
+        clear();
+        context.waitTicks(10);
+        check("subtle sections are removed", SubtleLightStorage.sections.isEmpty(), SubtleLightStorage.sections.size());
+    }
+
+    private void sky() {
+        clear();
+        command("fill -4 -60 8 -4 -55 8 stone_bricks");
+        command("fill -2 -56 6 2 -56 10 oak_planks");
+        command("fill 3 -56 6 5 -56 10 yellow_stained_glass");
+        command("setblock 0 -60 12 oak_log");
+        command("fill -1 -59 11 1 -58 13 oak_leaves[persistent=true]");
+        command("summon pig 6.5 -60 5.5 {NoAI:1b}");
+        command("fill 7 -60 9 7 -60 12 oak_fence");
+        stand(0.5, -53, -3.5, 0, 35);
+
+        command("time set 3000");
+        both("sky-morning");
+        check("sky light rendered", SkyLight.INSTANCE.isRendered(), "");
+        command("time set noon");
+        both("sky-noon");
+        command("time set 11500");
+        both("sky-evening");
+        command("time set 18000");
+        both("sky-moon");
+        command("time set 3000");
+        command("weather rain");
+        context.waitTicks(130);
+        both("sky-rain");
+        command("weather clear");
+        context.waitTicks(130);
+
+        int before = ((SkyShadowMapProvider) SkyLight.INSTANCE.getShadows()).getUpdates();
+        context.waitTicks(40);
+        int updates = ((SkyShadowMapProvider) SkyLight.INSTANCE.getShadows()).getUpdates() - before;
+        check("the sky map is kept while nothing changes", updates == 0, updates);
+        command("kill @e[type=!player]");
+    }
+
+    /** Reloading resources rebuilds every region, atlas and light. */
+    private void reload() {
+        blockLightsAgain();
+        context.runOnClient(client -> client.reloadResourcePacks());
+        context.waitTicks(100);
+        game.getConnection().waitForChunksRender();
+        context.waitTicks(20);
+        picture("after-reload");
+        check("no lights left over from before the reload", BlockLightRenderer.INSTANCE.getTotal() == 1 && RaytracedLight.Companion.getCount() == 1,
+                BlockLightRenderer.INSTANCE.getTotal() + "/" + RaytracedLight.Companion.getCount());
+    }
+
+    private void blockLightsAgain() {
+        clear();
+        command("time set midnight");
+        command("setblock 0 -60 6 torch");
+        command("setblock 1 -60 7 stone");
+        stand(0.5, -57.5, 0.5, 0, 25);
+        context.waitTicks(10);
+        picture("before-reload");
+    }
+
+    /** Average frame times with the mod on and off in one session. Needs an uncapped frame rate. */
+    private void bench() {
+        command("time set 3000");
+        clear();
+
+        for (int x = -24; x <= 24; x += 6) {
+            for (int z = 0; z <= 48; z += 6) {
+                command("setblock %d -60 %d torch".formatted(x, z));
+                command("setblock %d -60 %d stone_bricks".formatted(x + 2, z + 1));
+            }
+        }
+
+        stand(0.5, -50, -10.5, 0, 25);
+        context.waitTicks(100);
+
+        for (int round = 0; round < 3; round++) {
+            measure("off " + round, () -> VibrancySettings.enabled = false);
+            measure("all " + round, () -> VibrancySettings.enabled = true);
+            measure("block lights only " + round, () -> VibrancySettings.skyLightEnabled = false);
+            VibrancySettings.skyLightEnabled = true;
+        }
+
+        picture("bench");
+    }
+
+    private void measure(String name, Runnable setup) {
+        context.runOnClient(client -> setup.run());
+        context.waitTicks(20);
+        long[] start = context.computeOnClient(client -> new long[] {System.nanoTime(), frames});
+        context.waitTicks(100);
+        long[] end = context.computeOnClient(client -> new long[] {System.nanoTime(), frames});
+        checks.put("frame time, " + name, "%.3f ms (%d frames)".formatted((end[0] - start[0]) / 1e6 / (end[1] - start[1]), end[1] - start[1]));
+    }
+
+    private static long frames;
+
+    static {
+        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.AFTER_RENDER_PASS.register(c -> frames++);
+    }
+
+    private void clear() {
+        command("kill @e[type=!player]");
+        context.waitTicks(25);
+        command("kill @e[type=!player]");
+        command("fill -30 -60 -12 30 -53 50 air");
+        command("fill -30 -52 -12 30 -48 50 air");
+        command("fill -30 -61 -12 30 -61 50 grass_block");
+        command("fill -8 -61 0 8 -61 14 smooth_stone");
+        context.waitTicks(5);
+    }
+
+    private void both(String name) {
+        context.waitTicks(10);
+        picture(name);
+        // the normal strength is subtle next to the game's own light, this shows the shape of shadows
+        context.runOnClient(client -> VibrancySettings.raytracedLightBrightness = 4);
+        context.waitTicks(2);
+        picture(name + "-strong");
+        context.runOnClient(client -> VibrancySettings.raytracedLightBrightness = 1);
+        context.runOnClient(client -> VibrancySettings.enabled = false);
+        context.waitTicks(2);
+        picture(name + "-off");
+        context.runOnClient(client -> VibrancySettings.enabled = true);
+        context.waitTicks(4);
+    }
+
+    private void command(String command) {
+        game.getServer().runCommand(command);
+    }
+
+    private void stand(double x, double y, double z, float yaw, float pitch) {
+        command("tp @a %s %s %s %s %s".formatted(x, y, z, yaw, pitch));
+        context.waitTicks(10);
+        game.getConnection().waitForChunksRender();
+    }
+
+    private void picture(String name) {
+        context.runOnClient(client -> client.gui.hud.getChat().clearMessages(true));
+        context.takeScreenshot(name);
+    }
+
+    private void check(String name, boolean passed, Object detail) {
+        checks.put(name, passed ? "ok" : "FAILED: " + detail);
+
+        if (!passed) {
+            failures.add(name + ": " + detail);
+        }
+    }
+
+    private void write() {
+        Map<String, Object> result = Map.of("passed", failures.isEmpty(), "failures", failures, "checks", checks);
+
+        try {
+            Files.writeString(Path.of("qa-result.json"), new GsonBuilder().setPrettyPrinting().create().toJson(result));
+        } catch (IOException problem) {
+            throw new java.io.UncheckedIOException(problem);
+        }
+    }
+}

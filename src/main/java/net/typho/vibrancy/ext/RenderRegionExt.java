@@ -10,4 +10,7 @@ public interface RenderRegionExt {
      * data are only valid while this stays the same.
      */
     int vibrancy$getGeometryVersion();
+
+    /** Sodium has no callback for a section getting a new mesh, so that is reported from outside. */
+    void vibrancy$onGeometryChanged();
 }

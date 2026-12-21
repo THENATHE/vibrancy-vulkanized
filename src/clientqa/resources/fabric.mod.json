@@ -1,0 +1,9 @@
+{
+    "schemaVersion": 1,
+    "id": "vibrancy_vulkanized_clientqa",
+    "version": "1",
+    "name": "Vibrancy: Vulkanized client QA driver (development only)",
+    "environment": "client",
+    "entrypoints": { "fabric-client-gametest": ["com.thenathe.vibrancyvulkanized.qa.VibrancyQa"] },
+    "depends": { "fabric-client-gametest-api-v1": "*", "vibrancy_vulkanized": "*" }
+}
