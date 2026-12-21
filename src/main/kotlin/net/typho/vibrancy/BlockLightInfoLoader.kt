@@ -7,6 +7,7 @@ import net.minecraft.resources.FileToIdConverter
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.resources.ResourceManager
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener
+import net.typho.vibrancy.util.JsonInheritance
 
 object BlockLightInfoLoader : ResourceManagerReloadListener {
     private val LOGGER = LogUtils.getLogger()
@@ -19,60 +20,6 @@ object BlockLightInfoLoader : ResourceManagerReloadListener {
     init {
         registry[BlockLightType.Raytraced.id] = BlockLightType.Raytraced
         registry[BlockLightType.Subtle.id] = BlockLightType.Subtle
-    }
-
-    /** Values from [other] replace the ones here, objects are merged. */
-    fun JsonObject.mergeFrom(other: JsonObject) {
-        for ((key, value) in other.asMap()) {
-            val current = get(key)
-
-            if (value is JsonObject && current is JsonObject) {
-                current.mergeFrom(value)
-            } else {
-                add(key, value.deepCopy())
-            }
-        }
-    }
-
-    /**
-     * Combines the files each light consists of, one per resource pack with the topmost pack last. A file with a parent
-     * starts out as that parent and overrides parts of it. Lights that can't be resolved are passed to [onError] instead.
-     */
-    fun resolveParents(stacks: Map<Identifier, List<JsonObject>>, onError: (Identifier, Exception) -> Unit): Map<Identifier, JsonObject> {
-        val resolved = mutableMapOf<Identifier, JsonObject>()
-        val resolving = mutableSetOf<Identifier>()
-
-        fun resolve(id: Identifier): JsonObject {
-            resolved[id]?.let { return it }
-
-            val stack = stacks[id] ?: throw NoSuchElementException("Block light $id does not exist")
-            check(resolving.add(id)) { "Block light $id is its own parent" }
-
-            try {
-                val result = JsonObject()
-
-                for (json in stack) {
-                    json.get("parent")?.let { result.mergeFrom(resolve(Identifier.parse(it.asString))) }
-                    result.mergeFrom(json)
-                }
-
-                result.remove("parent")
-                resolved[id] = result
-                return result
-            } finally {
-                resolving.remove(id)
-            }
-        }
-
-        for (id in stacks.keys) {
-            try {
-                resolve(id)
-            } catch (e: Exception) {
-                onError(id, e)
-            }
-        }
-
-        return resolved
     }
 
     override fun onResourceManagerReload(manager: ResourceManager) {
@@ -91,7 +38,7 @@ object BlockLightInfoLoader : ResourceManagerReloadListener {
 
         registry.values.forEach { it.beginLoading() }
 
-        resolveParents(stacks.filterValues { it.isNotEmpty() }) { id, e ->
+        JsonInheritance.resolve(stacks.filterValues { it.isNotEmpty() }) { id, e ->
             LOGGER.error("(Vibrancy) Skipping block light {}", id, e)
         }.forEach { (id, json) ->
             try {
