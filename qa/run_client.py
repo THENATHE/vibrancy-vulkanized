@@ -1,6 +1,6 @@
 """Launch an isolated Fabric 26.4 test client on a private Xvfb display and run one QA scenario.
 
-Usage: python3 -I qa/run_client.py <label> <scenario> [--api vulkan|opengl] [--size WxH] [--distance N]
+Usage: python3 -I qa/run_client.py <label> <scenario> [--api vulkan|opengl] [--validation] [--size WxH] [--distance N]
                                    [--extra-jar PATH ...] [--prop KEY=VALUE ...]
 
 Scenarios are listed in src/clientqa/.../VibrancyQa.java. The client has Fabric API, Fabric Language Kotlin, Sodium, the
@@ -34,6 +34,8 @@ parser.add_argument("label")
 parser.add_argument("scenario")
 parser.add_argument("--mod-jar", default=str(PROJECT / f"build/libs/vibrancy-vulkanized-{VERSION}.jar"))
 parser.add_argument("--api", default="vulkan", choices=("vulkan", "opengl"))
+parser.add_argument("--validation", action="store_true", help="core and synchronisation checks; needs the Khronos layer")
+parser.add_argument("--layer-path", help="folder with VkLayer_khronos_validation.json, when it isn't installed")
 parser.add_argument("--size", default="854x480")
 parser.add_argument("--distance", type=int, default=4)
 parser.add_argument("--max-fps", type=int, default=60)
@@ -119,6 +121,9 @@ command = ["choom", "-n", "500", "--", str(JAVA), "-Xmx2G", "-XX:ActiveProcessor
            "--gameDir", str(game), "--version", args.game, "--graphicsBackend", args.api, "--accessToken", "0", "--username", args.username,
            "--assetsDir", str(META / "assets"), "--assetIndex", info["assetIndex"]["id"]]
 
+if args.validation:
+    command.append("--vulkanValidation")
+
 
 def free_display():
     for number in range(120, 200):
@@ -145,6 +150,10 @@ def client_environment(display):
     env["MESA_VK_WSI_DEBUG"] = "sw"
     env["SDL_VIDEO_X11_FORCE_EGL"] = "1"
     env["SDL_VIDEODRIVER"] = "x11"
+    if args.layer_path:
+        env["VK_ADD_LAYER_PATH"] = args.layer_path
+    if args.validation:
+        env["VK_LAYER_VALIDATE_SYNC"] = "1"
     return env
 
 

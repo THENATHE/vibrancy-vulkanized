@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.typho.vibrancy.SkyLight;
 import net.typho.vibrancy.storage.RaytracedLight;
 import net.typho.vibrancy.storage.SubtleLightStorage;
+import net.typho.vibrancy.util.ShadowMap;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -45,7 +46,10 @@ public final class VibrancyQa implements FabricClientGameTest {
             }
 
             checks.put("draw mode", context.computeOnClient(client -> DrawMode.getCurrent().name()));
-            game = context.worldBuilder().create();
+            game = context.worldBuilder()
+                    .setUseConsistentSettings(!scenario.equals("travel"))
+                    .adjustSettings(settings -> settings.setSeed("26"))
+                    .create();
             game.getConnection().waitForChunksRender();
             command("gamerule advance_time false");
             command("gamerule advance_weather false");
@@ -57,14 +61,16 @@ public final class VibrancyQa implements FabricClientGameTest {
 
             if (scenario.equals("bench")) {
                 bench();
+            } else if (scenario.equals("travel")) {
+                travel();
             } else {
-                if (scenario.equals("sky")) { sky(); game.close(); write(); return; }
                 blockLights();
                 tint();
                 entities();
                 animated();
                 subtle();
                 sky();
+                endFlash();
                 reload();
             }
 
@@ -139,18 +145,34 @@ public final class VibrancyQa implements FabricClientGameTest {
         context.waitTicks(10);
         check("entity shadows end with their source", EntityShadowMaps.INSTANCE.getCount() == 0, EntityShadowMaps.INSTANCE.getCount());
         picture("entities-gone");
+
+        // the player isn't drawn in first person, but still has a shadow
+        command("gamemode creative @a");
+        command("setblock 0 -60 5 air");
+        command("setblock 0 -60 0 torch");
+        stand(0.5, -60, 3.5, 0, 0);
+        both("player-shadow");
+        command("gamemode spectator @a");
     }
 
     private void animated() {
         clear();
         command("fill -6 -60 3 6 -60 12 white_concrete");
         command("fill -5 -60 4 5 -60 11 water");
-        command("setblock 0 -61 7 lantern");
+        command("setblock 0 -57 7 stone");
+        command("setblock 0 -58 7 lantern[hanging=true]");
         command("fill -6 -59 12 6 -55 12 white_concrete");
         stand(0.5, -56, 0.5, 0, 30);
         both("water-1");
+        int before = lightUpdates();
         context.waitTicks(20);
+        int updates = lightUpdates() - before;
+        check("moving water updates the light about once per tick", updates >= 10 && updates <= 22, updates);
         picture("water-2");
+    }
+
+    private int lightUpdates() {
+        return context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream().mapToInt(light -> light.numUpdates).sum());
     }
 
     private void subtle() {
@@ -202,6 +224,48 @@ public final class VibrancyQa implements FabricClientGameTest {
         int updates = ((SkyShadowMapProvider) SkyLight.INSTANCE.getShadows()).getUpdates() - before;
         check("the sky map is kept while nothing changes", updates == 0, updates);
         command("kill @e[type=!player]");
+    }
+
+    private void endFlash() {
+        command("execute in minecraft:the_end run tp @a 0.5 80 -20.5 0 35");
+        context.waitTicks(60);
+        command("execute in minecraft:the_end run fill -8 63 -8 8 63 8 end_stone");
+        command("execute in minecraft:the_end run fill -3 64 -2 -1 70 -2 obsidian");
+        command("execute in minecraft:the_end run fill 3 64 2 3 68 4 purple_stained_glass");
+        float intensity = 0;
+
+        for (int time = 0; time < 1200 && intensity < 0.9f; time += 25) {
+            command("execute in minecraft:the_end run time set " + time);
+            context.waitTicks(4);
+            intensity = context.computeOnClient(client -> client.level.endFlashState() == null ? -1 : client.level.endFlashState().getIntensity(1));
+        }
+
+        check("found an End flash", intensity >= 0.9f, intensity);
+        both("end-flash");
+        check("End flash rendered", SkyLight.INSTANCE.isRendered(), "");
+        command("execute in minecraft:overworld run tp @a 0.5 -57.5 0.5 0 25");
+        context.waitTicks(60);
+        game.getConnection().waitForChunksRender();
+    }
+
+    /** Moves through generated terrain and checks that nothing is left behind. */
+    private void travel() {
+        command("time set 2000");
+        int[][] places = {{0, 0}, {40, 30}, {300, 0}, {330, 50}, {2000, -1500}, {0, 0}};
+
+        for (int i = 0; i < places.length; i++) {
+            command("execute positioned %d 0 %d run spreadplayers ~ ~ 0 1 false @a".formatted(places[i][0], places[i][1]));
+            context.waitTicks(10);
+            command("execute as @a at @s run tp @s ~ ~12 ~ 30 35");
+            command("execute at @a run setblock ~ ~-11 ~4 torch");
+            context.waitTicks(80);
+            game.getConnection().waitForChunksRender();
+            context.waitTicks(20);
+            both("travel-" + i);
+            int total = BlockLightRenderer.INSTANCE.getTotal();
+            check("only lights of loaded regions exist, " + i, total == RaytracedLight.Companion.getCount(), total + "/" + RaytracedLight.Companion.getCount());
+            checks.put("maps and lights, " + i, ShadowMap.Companion.getCount() + " maps, " + total + " lights");
+        }
     }
 
     /** Reloading resources rebuilds every region, atlas and light. */
