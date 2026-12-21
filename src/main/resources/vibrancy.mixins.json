@@ -1,0 +1,32 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "mixinextras": {
+    "minVersion": "0.5.4"
+  },
+  "package": "net.typho.vibrancy.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "atlas.AnimatedTextureAccessor",
+    "atlas.AtlasManagerMixin",
+    "atlas.SpriteContentsAccessor",
+    "atlas.SpriteLoaderAccessor",
+    "atlas.TextureAtlasSpriteAccessor",
+    "collection.AbstractBlockRenderContextMixin",
+    "collection.BlockMixin",
+    "collection.DefaultChunkRendererAccessor",
+    "collection.EntityRendererMixin",
+    "collection.RenderRegionAccessor",
+    "collection.SodiumWorldRendererAccessor",
+    "debug.DebugScreenOverlayMixin",
+    "render.LightmapRenderStateExtractorMixin",
+    "render.RenderPipelinesMixin",
+    "render.RenderSectionManagerAccessor",
+    "render.SpriteContentsMixin",
+    "storage.RenderRegionMixin",
+    "storage.RenderSectionManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -47,7 +47,7 @@ data class StateFunction<T>(
 
     companion object {
         @JvmStatic
-        fun <T> codec(inner: Codec<T>, stateDefinition: StateDefinition<*, *>): Codec<StateFunction<T>> {
+        fun <T : Any> codec(inner: Codec<T>, stateDefinition: StateDefinition<*, *>): Codec<StateFunction<T>> {
             val entryCodec = RecordCodecBuilder.mapCodec<Entry<T>> {
                 val keyCodec = Codec.STRING.flatXmap(
                     { name -> DataResult.success(stateDefinition.getProperty(name) ?: return@flatXmap DataResult.error { "Couldn't find property $name in ${stateDefinition.owner}" }) },

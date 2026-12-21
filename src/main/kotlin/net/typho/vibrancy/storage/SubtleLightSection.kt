@@ -1,89 +1,90 @@
 package net.typho.vibrancy.storage
 
-import com.mojang.blaze3d.opengl.GlRenderPass
-import com.mojang.blaze3d.opengl.GlSampler
-import com.mojang.blaze3d.opengl.GlStateManager
-import com.mojang.blaze3d.opengl.Uniform
-import com.mojang.blaze3d.systems.RenderPass
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.textures.AddressMode
-import com.mojang.blaze3d.textures.FilterMode
-import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch
-import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
-import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
+import com.mojang.renderpearl.api.commands.RenderPass
+import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.render.DrawList
+import com.thenathe.vibrancyvulkanized.render.LightFrame
+import com.thenathe.vibrancyvulkanized.render.PushConstants
+import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
+import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
-import net.minecraft.core.BlockPos
-import net.minecraft.util.ARGB
-import net.minecraft.world.level.chunk.LevelChunkSection
+import net.minecraft.core.SectionPos
+import net.minecraft.util.Mth
 import net.typho.vibrancy.BlockLightType
-import net.typho.vibrancy.GlExtensions
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
-import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
-import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
-import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
-import net.typho.vibrancy.mixin.render.GlVertexArrayTessellationAccessor
-import net.typho.vibrancy.mixin.render.RenderPassAccessor
-import org.lwjgl.opengl.GL11.*
-import org.lwjgl.opengl.GL12.*
-import org.lwjgl.opengl.GL13.GL_TEXTURE0
-import org.lwjgl.opengl.GL20.glGetUniformLocation
-import org.lwjgl.opengl.GL20.glUniform3f
-import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
-import org.lwjgl.opengl.GL33.glBindSampler
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import net.typho.vibrancy.ext.RenderRegionExt
+import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 
 open class SubtleLightSection(
     @JvmField
-    var section: RenderSection
+    val pos: SectionPos
 ) : AutoCloseable {
     companion object {
-        const val SIZE = LevelChunkSection.SECTION_WIDTH + 2 // padding
+        const val SIZE = 16 + 2 // padding
 
         var count = 0
             private set
     }
 
-    @JvmField
-    val batch = MultiDrawBatch(ModelQuadFacing.COUNT * Vibrancy.solidPasses.size)
-    @JvmField
-    val texture = glGenTextures()
-    @JvmField
-    var collectDirty = true
+    /** Null as long as no light reaches the section. */
+    var tile: SubtleLightAtlas.Tile? = null
+        private set
     @JvmField
     var updateDirty = true
 
+    private var section: RenderSection? = null
+    private var draws: DrawList? = null
+    private var drawsVersion = 0
+    private var drawsSection: RenderSection? = null
+
     // debug info
-    @JvmField
-    var numCollects = 0
     @JvmField
     var numUpdates = 0
 
     init {
         count++
-
-        glBindTexture(GL_TEXTURE_3D, texture)
-
-        GlExtensions.allocate3DTexture(GL_RGB8, SIZE, SIZE, SIZE)
-        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
-        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
-
-        glBindTexture(GL_TEXTURE_3D, 0)
     }
 
     override fun close() {
         count--
-        batch.delete()
-        glDeleteTextures(texture)
+        draws?.close()
+        draws = null
+        tile?.let { SubtleLightAtlas.free(it) }
+        tile = null
     }
 
-    fun collect() {
-        batch.clear()
+    private fun findSection(): RenderSection? {
+        section?.let {
+            if (!it.isDisposed) {
+                return it
+            }
+        }
+
+        val region = Vibrancy.sectionManager?.regions?.getForChunk(pos.x, pos.y, pos.z)
+        section = (region as RenderRegionAccessor?)?.`vibrancy$sections`()?.get(LocalSectionIndex.pack(pos.x, pos.y, pos.z))
+        return section
+    }
+
+    fun isVisible(viewport: Viewport) = findSection()?.isVisible(viewport) ?: false
+
+    fun distanceSquared(camera: CameraTransform) =
+        Mth.square(pos.minBlockX() + 8 - camera.x) + Mth.square(pos.minBlockY() + 8 - camera.y) + Mth.square(pos.minBlockZ() + 8 - camera.z)
+
+    /** Sodium reuses the space of rebuilt sections, so this follows the region's geometry version like raytraced lights do. */
+    fun prepareDraws() {
+        val section = findSection() ?: return
+        val version = (section.region as RenderRegionExt).`vibrancy$getGeometryVersion`()
+
+        if (drawsSection === section && drawsVersion == version) {
+            return
+        }
+
+        draws?.close()
 
         for (pass in Vibrancy.solidPasses) {
             val storage = section.region.getStorage(pass) ?: continue
@@ -91,111 +92,85 @@ open class SubtleLightSection(
             val mask = SectionRenderDataUnsafe.getSliceMask(pMeshData)
 
             if (mask != 0) {
-                DefaultChunkRendererAccessor.`vibrancy$addSharedIndexedDrawCommands`(batch, pMeshData, mask)
+                DrawList.Builder.add(pMeshData, mask)
             }
         }
+
+        draws = DrawList.Builder.build()
+        drawsSection = section
+        drawsVersion = version
     }
 
     fun update() {
-        val level = Minecraft.getInstance().level!!
-        val data = ByteBuffer.allocateDirect(SIZE * SIZE * SIZE * 3)
-        data.order(ByteOrder.nativeOrder())
+        val level = Minecraft.getInstance().level ?: return
+        val registry = BlockLightType.Subtle.registry
+        val grid = SubtleLightAtlas.Grid
+        grid.clear()
 
-        val pos = BlockPos.MutableBlockPos()
-        val origin = section.position.origin()
+        SubtleLightStorage.forEachNeighbor(pos) { neighbor ->
+            if (!SubtleLightStorage.isEmitter(neighbor)) {
+                return@forEachNeighbor
+            }
 
-        repeat(SIZE) { x ->
-            pos.x = origin.x + x - 1
+            val chunk = level.getChunk(neighbor.x, neighbor.z)
+            val yIndex = chunk.getSectionIndexFromSectionY(neighbor.y)
 
-            repeat(SIZE) { y ->
-                val yIndex = x + y * SIZE
-                pos.y = origin.y + y - 1
+            if (yIndex !in chunk.sections.indices) {
+                return@forEachNeighbor
+            }
 
-                repeat(SIZE) { z ->
-                    pos.z = origin.z + z - 1
+            val blocks = chunk.getSection(yIndex)
 
-                    val state = level.getBlockState(pos)
+            // the part of the neighbour that is in this section's grid, which starts one block before the section
+            fun range(offset: Int) = when (offset) {
+                -1 -> 15..15
+                1 -> 0..0
+                else -> 0..15
+            }
 
-                    BlockLightType.Subtle.registry[state]?.let { info ->
-                        val index = (yIndex + z * SIZE * SIZE) * 3
-                        data.put(index, ARGB.red(info.color).toByte())
-                        data.put(index + 1, ARGB.green(info.color).toByte())
-                        data.put(index + 2, ARGB.blue(info.color).toByte())
+            val offsetX = neighbor.x - pos.x
+            val offsetY = neighbor.y - pos.y
+            val offsetZ = neighbor.z - pos.z
+
+            for (y in range(offsetY)) {
+                for (z in range(offsetZ)) {
+                    for (x in range(offsetX)) {
+                        val info = registry[blocks.getBlockState(x, y, z)] ?: continue
+                        grid.set(x + offsetX * 16 + 1, y + offsetY * 16 + 1, z + offsetZ * 16 + 1, info.color)
                     }
                 }
             }
         }
 
-        glBindTexture(GL_TEXTURE_3D, texture)
-        GlStateManager._pixelStore(GL_UNPACK_ALIGNMENT, 1)
-        GlStateManager._pixelStore(GL_UNPACK_ROW_LENGTH, 0)
-        GlStateManager._pixelStore(GL_UNPACK_SKIP_ROWS, 0)
-        GlStateManager._pixelStore(GL_UNPACK_SKIP_PIXELS, 0)
-        GlStateManager._pixelStore(GL_UNPACK_IMAGE_HEIGHT, 0)
-        GlStateManager._pixelStore(GL_UNPACK_SKIP_IMAGES, 0)
-        glTexSubImage3D(
-            GL_TEXTURE_3D,
-            0,
-            0,
-            0,
-            0,
-            SIZE,
-            SIZE,
-            SIZE,
-            GL_RGB,
-            GL_UNSIGNED_BYTE,
-            data
-        )
-        glBindTexture(GL_TEXTURE_3D, 0)
-    }
-
-    fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport): Boolean {
-        if (!section.isVisible(viewport)) {
-            return false
+        if (grid.isEmpty) {
+            tile?.let { SubtleLightAtlas.free(it) }
+            tile = null
+        } else {
+            val tile = tile ?: SubtleLightAtlas.allocate().also { tile = it }
+            grid.upload(tile)
         }
 
-        val resources = section.region.resources ?: return false
-        val tessellation = resources.tessellation ?: return false
-        tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
+        updateDirty = false
+        numUpdates++
+    }
 
-        pass as RenderPassAccessor
-        val backend = pass.`vibrancy$backend`()
-        backend as GlRenderPass
-        backend as GlRenderPassAccessor
-        val encoder = backend.`vibrancy$encoder`()
-        encoder as GlCommandEncoderAccessor
+    fun render(pass: RenderPass, frame: LightFrame): Boolean {
+        val tile = tile ?: return false
+        val draws = draws ?: return false
+        val region = drawsSection?.region ?: return false
+        val resources = region.resources ?: return false
 
-        val lightTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_LightTex"] as Uniform.Sampler
-
-        val lightSampler = RenderSystem.getSamplerCache().getSampler(
-            AddressMode.CLAMP_TO_EDGE,
-            AddressMode.CLAMP_TO_EDGE,
-            FilterMode.LINEAR, // TODO
-            FilterMode.LINEAR,
-            true
-        )
-
-        GlStateManager._glUniform1i(lightTexUniform.location, lightTexUniform.samplerIndex)
-        GlStateManager._activeTexture(GL_TEXTURE0 + lightTexUniform.samplerIndex)
-        glBindTexture(GL_TEXTURE_3D, texture)
-        glBindSampler(lightTexUniform.samplerIndex, (lightSampler as GlSampler).id)
-
-        glUniform3f(
-            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_WorldOffset"), // TODO
-            (section.region.originX - camera.intX) - camera.fracX,
-            (section.region.originY - camera.intY) - camera.fracY,
-            (section.region.originZ - camera.intZ) - camera.fracZ
-        )
-        GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
-        nglMultiDrawElementsBaseVertex(
-            tessellation.primitiveType.id,
-            batch.pElementCount,
-            GlIndexType.UNSIGNED_INT.formatId,
-            batch.pElementPointer,
-            batch.size,
-            batch.pBaseVertex
-        )
-        Vibrancy.drawCallsThisFrame++
+        PushConstants.begin()
+            .vec4(
+                (region.originX - frame.camera.intX).toFloat(),
+                (region.originY - frame.camera.intY).toFloat(),
+                (region.originZ - frame.camera.intZ).toFloat(),
+                VibrancySettings.subtleLightBrightness
+            )
+            .vec4(tile.x.toFloat(), tile.y.toFloat(), 0f, 0f)
+            .push(pass)
+        pass.setVertexBuffer(0, resources.geometryBuffer.slice())
+        draws.draw(pass)
 
         return true
     }

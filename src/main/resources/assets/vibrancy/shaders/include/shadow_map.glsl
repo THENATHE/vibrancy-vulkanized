@@ -1,56 +1,54 @@
-uint directionToFace(vec3 dir) {
+#include <vibrancy:clip_space.glsl>
+
+// Block light shadow maps are six 90 degree views side by side: +X, -X, +Y, -Y, +Z, -Z.
+// Depth is reversed like the game's own, 1 at the near plane and 0 at the light's radius.
+const float SHADOW_FACE_SIZE = 144.0;
+const float SHADOW_NEAR = 0.05;
+
+int directionToFace(vec3 dir) {
     vec3 absDir = abs(dir);
 
     if (absDir.x >= absDir.y && absDir.x >= absDir.z) {
-        if (dir.x > 0.0) {
-            return 0u;
-        } else {
-            return 1u;
-        }
-    } else if (absDir.y >= absDir.x && absDir.y >= absDir.z) {
-        if (dir.y > 0.0) {
-            return 2u;
-        } else {
-            return 3u;
-        }
+        return dir.x > 0.0 ? 0 : 1;
+    } else if (absDir.y >= absDir.z) {
+        return dir.y > 0.0 ? 2 : 3;
     } else {
-        if (dir.z > 0.0) {
-            return 4u;
-        } else {
-            return 5u;
-        }
+        return dir.z > 0.0 ? 4 : 5;
     }
 }
 
-float faceAndDirectionToDistance(vec3 dir, uint face) {
-    if (face == 0u) return dir.x;
-    if (face == 1u) return -dir.x;
-    if (face == 2u) return dir.y;
-    if (face == 3u) return -dir.y;
-    if (face == 4u) return dir.z;
-    return -dir.z;
+// Returns right, up and distance along the face's axis. Not mirrored, so front faces stay front faces.
+vec3 directionToFaceSpace(vec3 dir, int face) {
+    if (face == 0) return vec3(dir.z, dir.y, dir.x);
+    if (face == 1) return vec3(-dir.z, dir.y, -dir.x);
+    if (face == 2) return vec3(-dir.x, -dir.z, dir.y);
+    if (face == 3) return vec3(-dir.x, dir.z, -dir.y);
+    if (face == 4) return vec3(-dir.x, dir.y, dir.z);
+    return vec3(dir.x, dir.y, -dir.z);
 }
 
-// Returns [-1, 1]
-vec2 faceAndDirectionToShadowCoords(vec3 dir, uint face) {
-    if (face == 0u) return vec2(-dir.z / dir.x, dir.y / dir.x);
-    if (face == 1u) return vec2(dir.z / -dir.x, dir.y / -dir.x);
-    if (face == 2u) return vec2(dir.x / dir.y, -dir.z / dir.y);
-    if (face == 3u) return vec2(dir.x / -dir.y, dir.z / -dir.y);
-    if (face == 4u) return vec2(dir.x / dir.z, dir.y / dir.z);
-    return vec2(-dir.x / -dir.z, dir.y / -dir.z);
+vec4 faceSpaceToClip(vec3 faceSpace, float radius) {
+    float depth = SHADOW_NEAR * (radius - faceSpace.z) / (radius - SHADOW_NEAR);
+    return vec4(faceSpace.xy, reversedDepthToClip(depth, faceSpace.z), faceSpace.z);
 }
 
-// Takes [-1, 1], returns [-1, 1]
-vec2 faceRelativeToAbsolute(vec2 coords, uint face) {
-    return vec2((coords.x + 1.0 + 2.0 * float(face)) / 6.0 - 1.0, coords.y);
+float shadowDepthToDistance(float depth, float radius) {
+    return SHADOW_NEAR * radius / (depth * (radius - SHADOW_NEAR) + SHADOW_NEAR);
 }
 
-// Takes [0, 1], returns [0, 1]
-vec2 absoluteToFaceRelative(vec2 coords, out uint face) {
-    float x = coords.x * 6.0;
-    face = uint(floor(x));
-    return vec2(fract(x), coords.y);
+// Bilinear filtering done by hand, linear sampling of 32 bit depth is optional in Vulkan
+vec4 fetchLinear(sampler2D map, vec2 texel, ivec2 minTexel, ivec2 maxTexel) {
+    vec2 corner = texel - 0.5;
+    ivec2 base = ivec2(floor(corner));
+    vec2 weight = corner - vec2(base);
+    ivec2 a = clamp(base, minTexel, maxTexel);
+    ivec2 b = clamp(base + 1, minTexel, maxTexel);
+
+    return mix(
+        mix(texelFetch(map, a, 0), texelFetch(map, ivec2(b.x, a.y), 0), weight.x),
+        mix(texelFetch(map, ivec2(a.x, b.y), 0), texelFetch(map, b, 0), weight.x),
+        weight.y
+    );
 }
 
 // Takes [-1, 1], returns [-1, 1]

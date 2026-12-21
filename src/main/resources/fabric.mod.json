@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "vibrancy_vulkanized",
+  "version": "${version}",
+  "name": "Vibrancy: Vulkanized",
+  "description": "Coloured, shadow-casting block lights and sky light on OpenGL and Vulkan. A fork of Vibrancy, the original project by The Typhothanian: https://github.com/TheTypholorian/vibrancy",
+  "authors": [
+    "THENATHE"
+  ],
+  "contributors": [
+    "The Typhothanian (original author of Vibrancy)"
+  ],
+  "license": "MIT",
+  "icon": "icon.png",
+  "environment": "client",
+  "provides": [
+    "vibrancy"
+  ],
+  "entrypoints": {
+    "client": [
+      {
+        "adapter": "kotlin",
+        "value": "net.typho.vibrancy.Vibrancy"
+      }
+    ]
+  },
+  "mixins": [
+    "vibrancy.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": ">=0.169.2",
+    "fabric-language-kotlin": ">=1.13.12",
+    "minecraft": ">=26.4 <26.5",
+    "java": ">=25",
+    "sodium": ">=0.9.4"
+  },
+  "accessWidener": "vibrancy.accesswidener"
+}

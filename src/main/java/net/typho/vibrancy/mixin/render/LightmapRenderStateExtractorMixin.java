@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.EndFlashState;
 import net.minecraft.client.renderer.LightmapRenderStateExtractor;
+import net.typho.vibrancy.SkyLight;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -18,6 +19,6 @@ public class LightmapRenderStateExtractorMixin {
             )
     )
     private EndFlashState cancelEndFlashOnLightmap(ClientLevel instance, Operation<EndFlashState> original) {
-        return null; // TODO make sure to attach this in config
+        return SkyLight.replacesEndFlash(instance) ? null : original.call(instance);
     }
 }

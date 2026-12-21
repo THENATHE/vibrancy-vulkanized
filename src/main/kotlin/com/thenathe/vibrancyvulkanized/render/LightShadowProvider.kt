@@ -1,0 +1,51 @@
+package com.thenathe.vibrancyvulkanized.render
+
+import com.mojang.renderpearl.api.commands.RenderPass
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout
+import net.typho.vibrancy.storage.RaytracedLight
+
+/**
+ * Decides which points a block light reaches past terrain. The light itself (falloff, colour, specular, fog) and
+ * [entity shadows][EntityShadowMaps] are the same for every provider, only the shader's `terrainShadow` differs.
+ *
+ * [ShadowMapProvider] works on every device and is the fallback for all others.
+ */
+interface LightShadowProvider : AutoCloseable {
+    /** Shader define that selects this provider's implementation in `shadow_term.glsl`. */
+    val shaderDefine: String
+
+    /** The textures and buffers that implementation reads. */
+    val bindGroupLayout: BindGroupLayout
+
+    /**
+     * Whether the shader has the `u_ShadowData` push constant, which [writeShadowData] fills. The light uses 48 of the 128
+     * bytes that every device has.
+     */
+    val hasShadowData: Boolean
+        get() = false
+
+    /** Null if the provider works on this device. Checked once before it is used. */
+    fun unavailableReason(): String?
+
+    /**
+     * Called every frame before any light is drawn and outside of render passes. [lights] is all of them sorted by
+     * distance, [visible] the ones about to be drawn.
+     */
+    fun update(lights: List<RaytracedLight>, visible: List<RaytracedLight>, frame: LightFrame)
+
+    /** Lights are not drawn until this is true. */
+    fun isReady(light: RaytracedLight): Boolean
+
+    /** Binds what [bindGroupLayout] declares, and returns the flags to pass to the shader. */
+    fun bind(pass: RenderPass, light: RaytracedLight): Int
+
+    /** Has to write exactly one vec4 if [hasShadowData] is set. */
+    fun writeShadowData(constants: PushConstants, light: RaytracedLight) {
+    }
+
+    /** Blocks near the light changed. */
+    fun invalidate(light: RaytracedLight)
+
+    /** The light is gone. */
+    fun release(light: RaytracedLight)
+}

@@ -16,10 +16,10 @@ public class BlockMixin {
     )
     private static boolean shouldRenderFace(
             boolean original,
-            @Local(argsOnly = true, ordinal = 0) BlockState state
+            @Local(argsOnly = true, ordinal = 1) BlockState neighborState
     ) {
         if (!original) {
-            if (BlockLightType.Raytraced.registry.containsKey(state)) {
+            if (BlockLightType.Raytraced.registry.containsKey(neighborState)) {
                 return true;
             }
         }

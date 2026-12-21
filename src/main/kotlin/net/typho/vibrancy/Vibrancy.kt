@@ -1,21 +1,18 @@
 package net.typho.vibrancy
 
-import com.mojang.blaze3d.pipeline.BlendFunction
-import com.mojang.blaze3d.pipeline.ColorTargetState
-import com.mojang.blaze3d.pipeline.DepthStencilState
-import com.mojang.blaze3d.pipeline.RenderPipeline
-import com.mojang.blaze3d.platform.*
-import com.mojang.blaze3d.shaders.UniformType
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.textures.GpuTexture
-import com.mojang.blaze3d.textures.TextureFormat
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.mojang.blaze3d.vertex.VertexFormat
-import net.caffeinemc.mods.sodium.client.gl.attribute.GlVertexAttributeFormat
+import com.mojang.blaze3d.platform.InputConstants
+import com.mojang.blaze3d.platform.NativeImage
+import com.mojang.renderpearl.api.commands.RenderPass
+import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
+import com.thenathe.vibrancyvulkanized.render.EntityGeometry
+import com.thenathe.vibrancyvulkanized.render.LightFrame
+import com.thenathe.vibrancyvulkanized.render.QuadIndices
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
+import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
+import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
-import net.caffeinemc.mods.sodium.client.render.vertex.VertexFormatAttribute
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
@@ -26,18 +23,20 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.components.debug.DebugScreenEntries
-import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.rendertype.OutputTarget
-import net.minecraft.client.renderer.rendertype.RenderSetup
-import net.minecraft.client.renderer.rendertype.RenderType
-import net.minecraft.client.renderer.texture.AbstractTexture
+import net.minecraft.client.gui.components.debug.DebugScreenEntry
+import net.minecraft.client.core.registries.BuiltInClientRegistries
+import net.minecraft.client.core.registries.ClientRegistries
+import net.minecraft.client.renderer.state.level.LevelRenderState
 import net.minecraft.client.renderer.texture.SpriteContents
+import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.client.resources.metadata.animation.FrameSize
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Registry
 import net.minecraft.resources.Identifier
+import net.minecraft.resources.ResourceKey
 import net.minecraft.server.packs.PackType
+import net.minecraft.world.phys.Vec3
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.ext.SpriteContentsExt
@@ -45,9 +44,11 @@ import net.typho.vibrancy.mixin.atlas.AnimatedTextureAccessor
 import net.typho.vibrancy.mixin.atlas.SpriteContentsAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
-import net.typho.vibrancy.mixin.render.TextureManagerAccessor
-import net.typho.vibrancy.storage.EntityShadowBuffer
+import net.typho.vibrancy.storage.BlockLightStorage
 import net.typho.vibrancy.storage.RaytracedLight
+import net.typho.vibrancy.storage.SubtleLightStorage
+import org.joml.Matrix4f
+import kotlin.math.max
 
 object Vibrancy : ClientModInitializer {
     const val MOD_ID = "vibrancy"
@@ -64,164 +65,6 @@ object Vibrancy : ClientModInitializer {
     @JvmField
     val materialAtlasId = id("blocks/material")
 
-    // used to bind sodium vertex attributes rather than vanilla attributes (in mixin.init.GlProgramMixin)
-    @JvmField
-    val chunkVertexShaders = setOf(
-        id("raytraced_light/shadow_map"),
-        id("raytraced_light/render"),
-        id("subtle_light/render"),
-        id("sky_light/shadow_map"),
-        id("sky_light/render")
-    )
-    @JvmField
-    val normalVertexAttribute = VertexFormatAttribute("NORMAL", GlVertexAttributeFormat.BYTE, 3, true, false)
-
-    @JvmField
-    val raytracedLightShadowMapPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("raytraced_light/shadow_map"))
-            .withVertexShader(id("raytraced_light/shadow_map"))
-            .withFragmentShader(id("raytraced_light/shadow_map"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState.DEFAULT)
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .build()
-    )
-    @JvmField
-    val raytracedLightDynamicShadowMapPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("raytraced_light/shadow_map_dynamic"))
-            .withVertexShader(id("raytraced_light/shadow_map_dynamic"))
-            .withFragmentShader(id("raytraced_light/shadow_map"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState.DEFAULT)
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .build()
-    )
-    @JvmField
-    val raytracedLightRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("raytraced_light/render"))
-            .withVertexShader(id("raytraced_light/render"))
-            .withFragmentShader(id("raytraced_light/render"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withSampler("u_MaterialTex")
-            .withSampler("u_ShadowTex")
-            .withSampler("u_TranslucentColorTex")
-            .withSampler("u_TranslucentDepthTex")
-            .withSampler("u_DynamicShadowTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
-            .build()
-    )
-    @JvmField
-    val raytracedLightDynamicRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("raytraced_light/render_dynamic"))
-            .withVertexShader(id("raytraced_light/render_dynamic"))
-            .withFragmentShader(id("raytraced_light/render"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withSampler("u_MaterialTex")
-            .withSampler("u_ShadowTex")
-            .withSampler("u_TranslucentColorTex")
-            .withSampler("u_TranslucentDepthTex")
-            .withSampler("u_DynamicShadowTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
-            .build()
-    )
-
-    @JvmField
-    val subtleLightRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("subtle_light/render"))
-            .withVertexShader(id("subtle_light/render"))
-            .withFragmentShader(id("subtle_light/render"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withSampler("u_LightTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
-            .build()
-    )
-
-    @JvmField
-    val skyLightShadowMapPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("sky_light/shadow_map"))
-            .withVertexShader(id("sky_light/shadow_map"))
-            .withFragmentShader(id("sky_light/shadow_map"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-            .withCull(false) // incomplete chunks at edge of render distance
-            .withDepthStencilState(DepthStencilState.DEFAULT)
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .build()
-    )
-    @JvmField
-    val skyLightRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("sky_light/render"))
-            .withVertexShader(id("sky_light/render"))
-            .withFragmentShader(id("sky_light/render"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withSampler("u_ShadowTex")
-            .withSampler("u_TranslucentColorTex")
-            .withSampler("u_TranslucentDepthTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -1f))
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
-            .build()
-    )
-    @JvmField
-    val debugLinesRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
-            .withLocation(id("debug_lines"))
-            .withDepthStencilState(DepthStencilState(CompareOp.ALWAYS_PASS, false))
-            .build()
-    )
-    @JvmField
-    val debugLinesRenderType = RenderType.create(
-        id("debug_lines").toString(),
-        RenderSetup.builder(debugLinesRenderPipeline)
-			.setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
-            .createRenderSetup()
-    )
-    val emptyTexture by lazy {
-        RenderSystem.getDevice().createTexture(
-            "Empty texture",
-            GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING,
-            TextureFormat.RGBA8,
-            1,
-            1,
-            1,
-            1
-        ).also { texture ->
-            NativeImage(1, 1, true).use {
-                RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, it)
-            }
-        }
-    }
     @JvmField
     val debugReloadSelectedLight = KeyMappingHelper.registerKeyMapping(KeyMapping(
         "key.vibrancy.debug.reload_selected_light",
@@ -237,15 +80,27 @@ object Vibrancy : ClientModInitializer {
 
     @JvmField
     var sectionsChangedThisFrame = 0
+    var sectionsChangedLastFrame = 0
+        private set
     @JvmField
     var drawCallsThisFrame = 0
 
     @JvmField
-    val debugInfo = DebugScreenEntries.register(id("info"), VibrancyDebugInfo)
+    val debugInfo: ResourceKey<DebugScreenEntry> = ResourceKey.create(ClientRegistries.DEBUG_SCREEN_ENTRY, id("info"))
+
+    /** Null until a level is loaded. */
+    val sectionManager: RenderSectionManager?
+        get() = (SodiumWorldRenderer.instanceNullable() as SodiumWorldRendererAccessor?)?.`vibrancy$renderSectionManager`()
+
+    /** Same layout as the block atlas, but with what light passing through a block is multiplied by. */
+    val transmissionAtlas: TextureAtlas
+        get() = Minecraft.getInstance().atlasManager.getAtlasOrThrow(transmissionAtlasId)
+
+    private var frame: LightFrame? = null
 
     @JvmStatic
     fun RenderSection.isVisible(viewport: Viewport?): Boolean {
-        val tree = ((SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() as RenderSectionManagerAccessor).`vibrancy$renderTree`() ?: return false
+        val tree = (sectionManager as RenderSectionManagerAccessor?)?.`vibrancy$renderTree`() ?: return false
         return !isInvisible && (viewport?.isBoxVisible(centerX, centerY, centerZ) ?: true) && tree.tree.isSectionPresent(chunkX, chunkY, chunkZ)
     }
 
@@ -286,85 +141,132 @@ object Vibrancy : ClientModInitializer {
     }
 
     @JvmStatic
-    fun getOverlayTexture(texture: Identifier, type: String, fallbackToRegular: Boolean): AbstractTexture? {
-        val lookup = (Minecraft.getInstance().textureManager as TextureManagerAccessor).`vibrancy$byPath`()
-        val atlas = Minecraft.getInstance().atlasManager.atlasByTexture[texture]
-
-        if (atlas != null) {
-            val id = id("textures/atlas/${atlas.config.definitionLocation.toShortString().replace(':', '/')}.png")
-
-            lookup[id]?.let { return it }
-
-            if (fallbackToRegular) {
-                return atlas.atlas
-            }
-
-            return null
-        }
-
-        val id = if (texture.path.startsWith("textures/")) texture.withPath { "textures/rtx/$type/" + texture.path.removePrefix("textures/") } else texture.withPrefix("rtx/$type/")
-
-        lookup[id]?.let { return it }
-
-        if (fallbackToRegular) {
-            lookup[texture]?.let { return it }
-        }
-
-        return null
-    }
-
-    @JvmStatic
     fun getBlockLightAt(pos: BlockPos): RaytracedLight? {
-        val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() ?: return null
-        val storage = ((sectionManager.regions.getForChunk(pos.x shr 4, pos.y shr 4, pos.z shr 4) ?: return null) as RenderRegionExt).`vibrancy$getBlockLightStorage`() ?: return null
-        return storage.raytracedLights[pos]
+        val region = sectionManager?.regions?.getForChunk(pos.x shr 4, pos.y shr 4, pos.z shr 4) ?: return null
+        return (region as RenderRegionExt).`vibrancy$getBlockLightStorage`().raytracedLights[pos]
     }
 
     @JvmStatic
-    fun allBlockLightStorages() = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()?.regions?.loadedRegions?.mapNotNull { (it as RenderRegionExt).`vibrancy$getBlockLightStorage`() } ?: listOf()
+    fun allBlockLightStorages(): List<BlockLightStorage> =
+        sectionManager?.regions?.loadedRegions?.map { (it as RenderRegionExt).`vibrancy$getBlockLightStorage`() } ?: listOf()
 
     @JvmStatic
     fun onSectionAdded(section: RenderSection) {
         sectionsChangedThisFrame++
-        allBlockLightStorages().forEach { it.onSectionChanged(section) }
+        invalidateLightsNear(section)
     }
 
     @JvmStatic
     fun onSectionChanged(section: RenderSection) {
         sectionsChangedThisFrame++
-        allBlockLightStorages().forEach { it.onSectionChanged(section) }
+        (section.region as RenderRegionExt?)?.`vibrancy$getBlockLightStorage`()?.updateLights(section)
+        invalidateLightsNear(section)
+    }
+
+    /** Lights reach at most one section further than their own, so only regions that contain neighbours are looked at. */
+    private fun invalidateLightsNear(section: RenderSection) {
+        val regions = sectionManager?.regions ?: return
+        val seen = mutableListOf<RenderRegion>()
+
+        SubtleLightStorage.forEachNeighbor(section.position) { pos ->
+            val region = regions.getForChunk(pos.x, pos.y, pos.z)
+
+            if (region != null && region !in seen) {
+                seen.add(region)
+                (region as RenderRegionExt).`vibrancy$getBlockLightStorage`().invalidateNear(section)
+            }
+        }
+    }
+
+    private fun createFrame(state: LevelRenderState): LightFrame {
+        val camera = state.cameraRenderState
+        val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
+
+        return LightFrame(
+            CameraTransform(camera.pos.x, camera.pos.y, camera.pos.z),
+            (camera.cullFrustum as ViewportProvider).`sodium$createViewport`(),
+            camera.projectionMatrix.mul(camera.viewRotationMatrix, Matrix4f()),
+            target.width,
+            target.height,
+            state.gameTime,
+            Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
+        )
+    }
+
+    private fun extractEntities(camera: Vec3) {
+        if (!VibrancySettings.enabled) {
+            return
+        }
+
+        val skyDistance = if (SkyLight.isRendered) VibrancySettings.skyLightEntityShadowDistance else 0
+        val blockLightDistance = if (BlockLightRenderer.visible.isEmpty()) 0 else VibrancySettings.entityShadowDistance + RaytracedLight.MAX_LIGHT_RADIUS
+
+        EntityGeometry.extract(camera, max(skyDistance, blockLightDistance)) {
+            it.distanceToSqr(camera) <= skyDistance * skyDistance || BlockLightRenderer.reaches(it)
+        }
+    }
+
+    /** Everything that needs render passes of its own. */
+    private fun prepare(state: LevelRenderState) {
+        frame = null
+
+        if (!VibrancySettings.enabled || sectionManager == null) {
+            return
+        }
+
+        val frame = createFrame(state)
+
+        EntityGeometry.build()
+        BlockLightRenderer.prepare(frame)
+
+        if (VibrancySettings.subtleLightsEnabled) {
+            SubtleLightStorage.prepare(frame)
+        }
+
+        SkyLight.prepare(frame)
+        QuadIndices.upload()
+        this.frame = frame
+    }
+
+    private fun render(pass: RenderPass) {
+        val frame = frame ?: return
+        val uniforms = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$uniformBufferManager`()
+
+        pass.setUniform("u_Globals", uniforms.uniformBuffer)
+        BlockLightRenderer.render(pass, frame)
+
+        if (VibrancySettings.subtleLightsEnabled) {
+            SubtleLightStorage.render(pass, frame)
+        }
+
+        SkyLight.render(pass, frame)
     }
 
     override fun onInitializeClient() {
-        LevelRenderEvents.START_MAIN.register {
-            sectionsChangedThisFrame = 0
-            drawCallsThisFrame = 0
-        }
+        Registry.register(BuiltInClientRegistries.DEBUG_SCREEN_ENTRY, debugInfo, VibrancyDebugInfo)
+
         LevelRenderEvents.END_EXTRACTION.register {
-            EntityShadowBuffer.clear()
-            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
-            allBlockLightStorages().forEach { it.collectDynamic(viewport) }
+            extractEntities(it.camera().position())
         }
-        LevelRenderEvents.END_MAIN.register {
-            VibrancyDebugInfo.selectedLight = null
+        LevelRenderEvents.BEFORE_RENDER_PASS.register {
+            drawCallsThisFrame = 0
+            prepare(it.levelState())
         }
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
-            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = Minecraft.getInstance().mainRenderTarget
-            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
+            render(it.renderPass())
+        }
+        LevelRenderEvents.AFTER_SOLID_FEATURES.register {
+            frame?.let { frame -> BlockLightRenderer.renderEntities(it.renderPass(), frame) }
+        }
+        LevelRenderEvents.AFTER_RENDER_PASS.register {
+            EntityGeometry.endFrame()
+            VibrancyDebugInfo.selectedLight = null
+            sectionsChangedLastFrame = sectionsChangedThisFrame
+            sectionsChangedThisFrame = 0
+        }
 
-            allBlockLightStorages().forEach { it.render(camera, target, viewport) }
-            //SkyLight.render(camera, target)
-        }
-        // AFTER_TRANSLUCENT_FEATURES runs before said features are actually rendered so we inject here
-        LevelRenderEvents.BEFORE_GIZMOS.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
-            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = Minecraft.getInstance().mainRenderTarget
-            allBlockLightStorages().forEach { it.renderDynamic(camera, target) }
-        }
-        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("block_lights"), BlockLightInfoLoader)
+        val resources = ResourceLoader.get(PackType.CLIENT_RESOURCES)
+        resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader)
+        resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader)
     }
-
 }

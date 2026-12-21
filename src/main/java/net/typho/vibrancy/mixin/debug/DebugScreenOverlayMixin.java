@@ -3,7 +3,8 @@ package net.typho.vibrancy.mixin.debug;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.components.debug.DebugScreenEntry;
+import net.minecraft.resources.ResourceKey;
 import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.debug.VibrancyDebugInfo;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,7 +27,7 @@ public class DebugScreenOverlayMixin {
     private void extractRenderState(
             GuiGraphicsExtractor graphics,
             CallbackInfo ci,
-            @Local Collection<Identifier> visibleEntries
+            @Local Collection<ResourceKey<DebugScreenEntry>> visibleEntries
     ) {
         if (visibleEntries.contains(Vibrancy.debugInfo)) {
             VibrancyDebugInfo.displayExtra(graphics);

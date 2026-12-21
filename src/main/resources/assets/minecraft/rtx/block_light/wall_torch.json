@@ -2,6 +2,7 @@
   "type": "vibrancy:raytraced",
   "color": [ 1, 1, 0.59 ],
   "brightness": 0.5,
+  "flicker": 0.05,
   "radius": 16,
   "offset": {
     "default": [ 0.5, 0.5625, 0.5 ],

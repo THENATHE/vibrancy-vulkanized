@@ -28,25 +28,22 @@ public class SpriteContentsMixin implements SpriteContentsExt {
     @Final
     private NativeImage originalImage;
     @Unique
-    private boolean vibrancy$isMeaningfullyAnimated = false;
+    private Boolean vibrancy$isMeaningfullyAnimated;
 
     @Unique
-    private void vibrancy$updateMeaningfullyAnimated() {
-        if (animatedTexture == null) {
-            return;
-        }
-
-        if (animatedTexture.frames.size() <= 1) {
-            return;
+    private boolean vibrancy$computeMeaningfullyAnimated() {
+        if (animatedTexture == null || animatedTexture.frames.size() <= 1) {
+            return false;
         }
 
         if (transparency.hasTranslucent()) {
-            vibrancy$isMeaningfullyAnimated = true;
-            return;
+            return true;
         }
 
         Iterator<SpriteContents.FrameInfo> iterator = animatedTexture.frames.iterator();
-        iterator.next(); // don't bother comparing the first frame against itself
+        SpriteContents.FrameInfo first = iterator.next();
+        int firstX = animatedTexture.getFrameX(first.index()) * width;
+        int firstY = animatedTexture.getFrameY(first.index()) * height;
 
         while (iterator.hasNext()) {
             SpriteContents.FrameInfo frame = iterator.next();
@@ -54,27 +51,33 @@ public class SpriteContentsMixin implements SpriteContentsExt {
             int frameY = animatedTexture.getFrameY(frame.index()) * height;
 
             for (int x = 0; x < width; x++) {
-                for (int y = 0; y < width; y++) {
-                    int firstColor = originalImage.getPixel(x, y);
+                for (int y = 0; y < height; y++) {
+                    int firstColor = originalImage.getPixel(x + firstX, y + firstY);
                     int currentColor = originalImage.getPixel(x + frameX, y + frameY);
 
                     if (ARGB.alpha(firstColor) != ARGB.alpha(currentColor)) {
-                        vibrancy$isMeaningfullyAnimated = true;
-                        return;
+                        return true;
                     }
                 }
             }
         }
+
+        return false;
     }
 
+    // computed on first use, most animated sprites are never near a light
     @Override
     public boolean vibrancy$isMeaningfullyAnimated() {
+        if (vibrancy$isMeaningfullyAnimated == null) {
+            vibrancy$isMeaningfullyAnimated = vibrancy$computeMeaningfullyAnimated();
+        }
+
         return vibrancy$isMeaningfullyAnimated;
     }
 
     @Override
     public void vibrancy$animatedTexture(SpriteContents.AnimatedTexture animatedTexture) {
         this.animatedTexture = animatedTexture;
-        vibrancy$updateMeaningfullyAnimated();
+        vibrancy$isMeaningfullyAnimated = null;
     }
 }

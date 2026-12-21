@@ -1,311 +1,197 @@
 package net.typho.vibrancy
 
-import com.mojang.blaze3d.opengl.GlRenderPass
-import com.mojang.blaze3d.opengl.GlStateManager
-import com.mojang.blaze3d.pipeline.RenderTarget
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.textures.AddressMode
-import com.mojang.blaze3d.textures.FilterMode
-import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
-import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
-import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
-import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
-import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
-import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
-import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
+import com.mojang.logging.LogUtils
+import com.mojang.renderpearl.api.commands.RenderPass
+import com.mojang.renderpearl.api.pipeline.IndexType
+import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
+import com.thenathe.vibrancyvulkanized.render.LightFrame
+import com.thenathe.vibrancyvulkanized.render.LightPipelines
+import com.thenathe.vibrancyvulkanized.render.PushConstants
+import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider
+import com.thenathe.vibrancyvulkanized.render.SkyShadowProvider
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.texture.TextureAtlas
-import net.minecraft.util.ARGB
-import net.minecraft.world.level.Level
-import net.typho.vibrancy.ext.RenderRegionExt
-import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
-import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
-import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
-import net.typho.vibrancy.mixin.render.GlVertexArrayTessellationAccessor
-import net.typho.vibrancy.mixin.render.RenderPassAccessor
-import net.typho.vibrancy.util.ShadowMap
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.util.Mth
+import net.minecraft.world.level.dimension.DimensionType
+import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
+import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
-import org.lwjgl.opengl.GL20.*
-import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
-import java.util.*
 import kotlin.math.PI
+import kotlin.math.round
 import kotlin.math.sin
+import kotlin.math.sqrt
 
+/** Light from the sun, the moon or an End flash. */
 object SkyLight {
-    const val TEXTURE_SIZE = 4096
+    private val LOGGER = LogUtils.getLogger()
 
-    @JvmField
-    val shadowMap = ShadowMap(TEXTURE_SIZE, TEXTURE_SIZE, "Sky light shadow map")
+    /** Half the width of the shadow map in blocks. */
+    private const val SHADOW_DISTANCE = 256f
+    /** The sun's shadows move in steps this large, less than a pixel of a block 30 blocks away. */
+    private const val ANGLE_STEP = 0.1f
+
+    /** Set another provider to replace shadow maps, the old one has to be closed. */
+    var shadows: SkyShadowProvider = SkyShadowMapProvider()
+        set(value) {
+            val reason = value.unavailableReason()
+
+            if (reason != null) {
+                LOGGER.warn("(Vibrancy) Keeping {}, {} is not available: {}", field.javaClass.simpleName, value.javaClass.simpleName, reason)
+                return
+            }
+
+            field.close()
+            field = value
+        }
 
     // debug info
-    const val NUM_SHADOW_MAPS = 1
     var isRendered = false
         private set
     var lightDirection = Vector3f(0f, 0f, 1f)
         private set
-    var lightColor = Vector4f(0f)
+    var lightColor = Vector3f(0f)
         private set
 
-    fun updateShadowMap(
-        camera: CameraTransform,
-        sectionManager: RenderSectionManager,
-        skyMatrix: Matrix4f,
-        target: RenderTarget,
-        indexedTessellation: Boolean,
-        name: String,
-        vararg passes: TerrainRenderPass
-    ) {
-        RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-            { "Update sky light $name shadow map" },
-            target.colorTextureView!!,
-            OptionalInt.of(0),
-            target.depthTextureView!!,
-            OptionalDouble.of(1.0)
-        ).use { pass ->
-            pass.setPipeline(Vibrancy.skyLightShadowMapPipeline)
-            pass.bindTexture(
-                "u_BlockTex",
-                @Suppress("DEPRECATION")
-                Minecraft.getInstance().textureManager.getTexture(Vibrancy.transmissionAtlasLocation).textureView,
-                RenderSystem.getSamplerCache().getSampler(
-                    AddressMode.CLAMP_TO_EDGE,
-                    AddressMode.CLAMP_TO_EDGE,
-                    FilterMode.NEAREST,
-                    FilterMode.NEAREST,
-                    false
-                )
-            )
-            pass.setUniform(
-                "u_Globals",
-                (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
-                    .`vibrancy$uniformBufferManager`()
-                    .uniformBuffer
-            )
+    private val skyMatrix = Matrix4f()
 
-            pass as RenderPassAccessor
-            val backend = pass.`vibrancy$backend`()
-            backend as GlRenderPass
-            backend as GlRenderPassAccessor
-            val encoder = backend.`vibrancy$encoder`()
-            encoder as GlCommandEncoderAccessor
+    /** The game's own End flash lights everything evenly, it is left out when this draws one with shadows. */
+    @JvmStatic
+    fun replacesEndFlash(level: ClientLevel) = VibrancySettings.enabled && VibrancySettings.skyLightEnabled && level.dimensionType().hasEndFlashes()
 
-            if (!encoder.`vibrancy$trySetup`(backend, listOf())) {
-                return
+    /** Returns false if there is no light at the moment. */
+    private fun updateLight(level: ClientLevel, partialTick: Float): Boolean {
+        val minecraft = Minecraft.getInstance()
+        val gameState = minecraft.gameRenderer.gameRenderState()
+
+        skyMatrix.identity()
+
+        if (level.dimensionType().hasEndFlashes()) {
+            if (minecraft.options.hideLightningFlash().get()) {
+                return false
             }
 
-            glUniformMatrix4fv(
-                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_SkyMat"), // TODO
-                false,
-                skyMatrix.get(FloatArray(16))
-            )
+            val state = level.endFlashState() ?: return false
+            var intensity = state.getIntensity(partialTick)
 
-            for (region in sectionManager.regions.loadedRegions) {
-                val resources = region.resources ?: continue
-                val tessellation = (if (indexedTessellation) resources.indexedTessellation else resources.tessellation) ?: continue
-                tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
-                GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
-
-                glUniform3f(
-                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightOffset"), // TODO
-                    (region.originX - camera.intX) - camera.fracX,
-                    (region.originY - camera.intY) - camera.fracY,
-                    (region.originZ - camera.intZ) - camera.fracZ
-                )
-
-                val batch = (region as RenderRegionExt).`vibrancy$getSkyLightShadowBatch`(false)
-
-                if (!batch.isEmpty) {
-                    nglMultiDrawElementsBaseVertex(
-                        tessellation.primitiveType.id,
-                        batch.pElementCount,
-                        GlIndexType.UNSIGNED_INT.formatId,
-                        batch.pElementPointer,
-                        batch.size,
-                        batch.pBaseVertex
-                    )
-                    Vibrancy.drawCallsThisFrame++
-                }
-            }
-        }
-    }
-
-    fun render(camera: CameraTransform, target: RenderTarget) {
-        isRendered = false // set to true at end
-
-        val level = Minecraft.getInstance().level ?: return
-
-        if (level.dimension() === Level.NETHER) { // TODO
-            return
-        }
-
-        val skyMatrix = Matrix4f()
-        val tickDelta = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
-
-        if (level.dimensionType().hasEndFlashes()) { // TODO sky light registry
-            if (Minecraft.getInstance().options.hideLightningFlash().get()) {
-                return
-            }
-
-            val state = level.endFlashState() ?: return
-
-            skyMatrix.rotateX(Math.toRadians(state.xAngle.toDouble()).toFloat())
-            skyMatrix.rotateY(Math.toRadians(state.yAngle.toDouble() + 180).toFloat())
-
-            var intensity = state.getIntensity(tickDelta)
-
-            if (Minecraft.getInstance().gui.bossOverlay.shouldCreateWorldFog()) {
+            if (minecraft.gui.hud.bossOverlay.shouldCreateWorldFog()) {
                 intensity /= 3
             }
 
-            val lightmapState = Minecraft.getInstance().gameRenderer.gameRenderState.lightmapRenderState
-            lightColor = Vector4f(lightmapState.skyLightColor, 1.5f * intensity) // TODO
+            skyMatrix.rotateX(Math.toRadians(state.xAngle.toDouble()).toFloat())
+            skyMatrix.rotateY(Math.toRadians(state.yAngle.toDouble() + 180).toFloat())
+            gameState.lightmapRenderState.skyLightColor.mul(1.5f * intensity, lightColor) // TODO
         } else {
-            val skyRenderState = Minecraft.getInstance().gameRenderer.gameRenderState.levelRenderState.skyRenderState
+            val info = SkyLightInfoLoader.registry[level.dimension().identifier()] ?: return false
+            val skyRenderState = gameState.levelRenderState.skyRenderState
 
-            val sunAngle = Math.toRadians(90.0).toFloat() + skyRenderState.sunAngle
+            if (skyRenderState.skybox != DimensionType.Skybox.OVERWORLD) {
+                return false
+            }
 
-            val sunScale = sin(sunAngle)
-            val changeMark = 0.15f
-            // Positive for sun, negative for moon
-            val blend = (sunScale / changeMark).coerceIn(-1f..1f)
+            val step = Math.toRadians(ANGLE_STEP.toDouble()).toFloat()
+            val horizonAngle = Mth.positiveModulo((PI / 2).toFloat() + skyRenderState.sunAngle, 2 * PI.toFloat())
+            val isDay = horizonAngle < PI.toFloat()
+            val lightAngle = if (isDay) horizonAngle else horizonAngle - PI.toFloat()
 
-            skyMatrix.rotateX(-(Math.toRadians(90.0).toFloat() + skyRenderState.sunAngle) % PI.toFloat())
+            skyMatrix.rotateX(-round(lightAngle / step) * step)
             skyMatrix.rotateY(Math.toRadians(90.0).toFloat())
 
-            val sunriseColor = ARGB.vector4fFromARGB32(skyRenderState.sunriseAndSunsetColor)
-            val sunColor = Vector3f(1f, 0.85f, 0.55f) // TODO
-                .add(sunriseColor.xyz(Vector3f()).mul(sunriseColor.w.coerceAtLeast(0f)))
-            val moonColor = Vector3f(0.15f, 0.16f, 0.2f) // TODO
+            if (isDay) {
+                val sunriseColor = skyRenderState.sunriseAndSunsetColor
+                info.sunColor.lerp(Vector3f(sunriseColor.x(), sunriseColor.y(), sunriseColor.z()), sunriseColor.w().coerceIn(0f, 1f), lightColor)
+            } else {
+                info.moonColor.mul(DimensionType.MOON_BRIGHTNESS_PER_PHASE[skyRenderState.moonPhase.index()], lightColor)
+            }
 
-            lightColor = Vector4f(
-                Vector3f(0f)
-                    .add(sunColor.mul(blend.coerceAtLeast(0f), Vector3f()))
-                    .add(moonColor.mul((-blend).coerceAtLeast(0f), Vector3f())),
-                1f
-            )
+            lightColor.mul(sqrt(sin(lightAngle).coerceAtLeast(0f)))
+            lightColor.mul((1 - level.getRainLevel(partialTick) * 0.75f - level.getThunderLevel(partialTick) * 0.75f).coerceIn(0f, 1f))
+            lightColor.mul(info.brightness)
         }
 
+        lightColor.mul(VibrancySettings.skyLightBrightness)
+
+        // the matrix turns the world so that the light comes from -Z, this is the way back
         lightDirection = Vector4f(0f, 0f, -1f, 0f)
-            .mul(skyMatrix.invert(Matrix4f())) // why do we have to invert the matrix? we'll probably never know
+            .mul(skyMatrix.invert(Matrix4f()))
             .xyz(Vector3f())
-        skyMatrix.scale(1f / 256) // TODO make scale customizable
+        skyMatrix.scale(1f / SHADOW_DISTANCE)
 
-        var visMask = ModelQuadFacing.UNASSIGNED.ordinal
-        visMask = visMask or (if (lightDirection.x > 0) ModelQuadFacing.POS_X else ModelQuadFacing.NEG_X).ordinal
-        visMask = visMask or (if (lightDirection.y > 0) ModelQuadFacing.POS_Y else ModelQuadFacing.NEG_Y).ordinal
-        visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Y).ordinal
+        return lightColor.x + lightColor.y + lightColor.z > 1e-3f
+    }
 
-        val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
-        updateShadowMap(camera, sectionManager, skyMatrix, shadowMap.solid, false, "solid", DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
-        val translucent = shadowMap.translucentOrNew()
-        updateShadowMap(camera, sectionManager, skyMatrix, translucent, true, "translucent", DefaultTerrainRenderPasses.TRANSLUCENT)
+    /** For everything that happens outside of render passes. */
+    fun prepare(frame: LightFrame) {
+        val level = Minecraft.getInstance().level
+        isRendered = VibrancySettings.skyLightEnabled && level != null && updateLight(level, frame.partialTick)
 
-        RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-            { "Render sky light" },
-            target.colorTextureView!!,
-            OptionalInt.empty(),
-            target.depthTextureView!!,
-            OptionalDouble.empty()
-        ).use { pass ->
-            pass.setPipeline(Vibrancy.skyLightRenderPipeline)
-            pass.bindTexture(
-                "u_BlockTex",
-                @Suppress("DEPRECATION")
-                Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView,
-                RenderSystem.getSamplerCache().getSampler(
-                    AddressMode.CLAMP_TO_EDGE,
-                    AddressMode.CLAMP_TO_EDGE,
-                    FilterMode.NEAREST,
-                    FilterMode.NEAREST,
-                    true
-                )
-            )
-            pass.setUniform(
-                "u_Globals",
-                (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
-                    .`vibrancy$uniformBufferManager`()
-                    .uniformBuffer
-            )
+        if (isRendered) {
+            shadows.update(skyMatrix, frame)
+        }
+    }
 
-            val shadowSampler = RenderSystem.getSamplerCache().getSampler(
-                AddressMode.CLAMP_TO_EDGE,
-                AddressMode.CLAMP_TO_EDGE,
-                FilterMode.LINEAR, // TODO
-                FilterMode.LINEAR,
-                true
-            )
-            val translucentTexture = shadowMap.translucentOrNew()
-            pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
-            pass.bindTexture("u_TranslucentColorTex", translucentTexture.colorTextureView!!, shadowSampler)
-            pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthTextureView!!, shadowSampler)
+    fun render(pass: RenderPass, frame: LightFrame) {
+        val sectionManager = Vibrancy.sectionManager as RenderSectionManagerAccessor?
 
-            pass as RenderPassAccessor
-            val backend = pass.`vibrancy$backend`()
-            backend as GlRenderPass
-            backend as GlRenderPassAccessor
-            val encoder = backend.`vibrancy$encoder`()
-            encoder as GlCommandEncoderAccessor
+        if (!isRendered || sectionManager == null) {
+            return
+        }
 
-            if (!encoder.`vibrancy$trySetup`(backend, listOf())) {
-                return
-            }
+        val chunkRenderer = sectionManager.`vibrancy$chunkRenderer`() as? DefaultChunkRendererAccessor ?: return
+        val indices = chunkRenderer.`vibrancy$sharedIndexBuffer`().bufferObject ?: return
+        val pipeline = LightPipelines.skyLight(shadows)
 
-            glUniformMatrix4fv(
-                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_SkyMat"), // TODO
-                false,
-                skyMatrix.get(FloatArray(16))
-            )
-            glUniform3f(
-                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightDir"), // TODO
-                lightDirection.x,
-                lightDirection.y,
-                lightDirection.z
-            )
-            glUniform4f(
-                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightColor"), // TODO
-                lightColor.x,
-                lightColor.y,
-                lightColor.z,
-                lightColor.w
-            )
+        if (!LightPipelines.use(pass, pipeline)) {
+            return
+        }
 
-            for (region in sectionManager.regions.loadedRegions) {
-                val resources = region.resources ?: continue
-                val tessellation = resources.tessellation ?: continue // TODO
-                tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
-                GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
+        BlockLightRenderer.bindTerrainTextures(pass)
+        pass.setIndexBuffer(indices, IndexType.INT)
 
-                glUniform3f(
-                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_WorldOffset"), // TODO
-                    (region.originX - camera.intX) - camera.fracX,
-                    (region.originY - camera.intY) - camera.fracY,
-                    (region.originZ - camera.intZ) - camera.fracZ
-                )
-                glUniform3f(
-                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightOffset"), // TODO
-                    (region.originX - camera.intX) - camera.fracX,
-                    (region.originY - camera.intY) - camera.fracY,
-                    (region.originZ - camera.intZ) - camera.fracZ
-                )
+        val flags = shadows.bind(pass)
+        val drawContext = chunkRenderer.`vibrancy$drawContext`()
+        drawContext.setContext(pass, pipeline)
 
-                val batch = (region as RenderRegionExt).`vibrancy$getSkyLightBatch`(false, visMask) ?: continue
+        // everything the camera sees is lit, which are the draws Sodium already has for this frame
+        for (renderList in Vibrancy.sectionManager!!.renderLists.iterator(false)) {
+            val region = renderList.region
+            val resources = region.resources ?: continue
+            var isBound = false
 
-                if (!batch.isEmpty) {
-                    nglMultiDrawElementsBaseVertex(
-                        tessellation.primitiveType.id,
-                        batch.pElementCount,
-                        GlIndexType.UNSIGNED_INT.formatId,
-                        batch.pElementPointer,
-                        batch.size,
-                        batch.pBaseVertex
-                    )
-                    Vibrancy.drawCallsThisFrame++
+            for (terrainPass in Vibrancy.solidPasses) {
+                if (region.getStorage(terrainPass) == null) {
+                    continue
                 }
+
+                val batch = region.getCachedBatch(terrainPass)
+
+                if (batch.isEmpty) {
+                    continue
+                }
+
+                if (!isBound) {
+                    PushConstants.begin()
+                        .mat4(shadows.shadowMatrix)
+                        .vec4(
+                            (region.originX - frame.camera.intX).toFloat(),
+                            (region.originY - frame.camera.intY).toFloat(),
+                            (region.originZ - frame.camera.intZ).toFloat(),
+                            flags.toFloat()
+                        )
+                        .vec4(lightDirection.x, lightDirection.y, lightDirection.z, 0f)
+                        .vec4(lightColor.x, lightColor.y, lightColor.z, 0f)
+                        .push(pass)
+                    pass.setVertexBuffer(0, resources.geometryBuffer.slice())
+                    isBound = true
+                }
+
+                batch.draw(drawContext)
+                Vibrancy.drawCallsThisFrame++
             }
         }
 
-        isRendered = true
+        drawContext.endDraw()
     }
 }

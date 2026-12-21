@@ -1,43 +1,39 @@
-#version 330 core
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <vibrancy:pixel_alignment.glsl>
-#moj_import <vibrancy:shadow_map.glsl>
+#include <sodium:globals.glsl>
+#include <vibrancy:pixel_alignment.glsl>
+#include <vibrancy:light_fog.glsl>
+#include <vibrancy:sky_light.glsl>
+#include <vibrancy:sky_shadow_term.glsl>
 
-in vec3 v_ShadowPosition;
-in vec2 v_TexCoord;
-in vec4 v_Color;
-in vec3 v_Normal;
+layout(location = 0) in vec3 v_ShadowPosition;
+layout(location = 1) in vec3 v_ViewPosition;
+layout(location = 2) in vec2 v_TexCoord;
+layout(location = 3) in vec4 v_Color;
+layout(location = 4) in float v_SkyLevel;
 
-uniform vec3 u_LightDir;
-uniform vec4 u_LightColor;
 uniform sampler2D u_BlockTex;
-uniform sampler2D u_ShadowTex;
-uniform sampler2D u_TranslucentColorTex;
-uniform sampler2D u_TranslucentDepthTex;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
-    float zOffset = 1e-3; // TODO
+    vec2 texCoordDx = dFdx(v_TexCoord);
+    vec2 texCoordDy = dFdy(v_TexCoord);
+    vec3 shadowDx = dFdx(v_ShadowPosition);
+    vec3 shadowDy = dFdy(v_ShadowPosition);
+    vec3 normal = faceNormal(dFdx(v_ViewPosition), dFdy(v_ViewPosition), v_ViewPosition);
+    float diffuse = dot(normal, u_LightDir.xyz);
 
-    vec2 atlasSize = textureSize(u_BlockTex, 0);
-    vec3 alignedPosition = alignPixel(ivec2(atlasSize), v_TexCoord, v_ShadowPosition);
+    fragColor = vec4(0.0);
 
-    vec4 color = max(0, dot(v_Normal, u_LightDir)) * u_LightColor * texture(u_BlockTex, v_TexCoord) * v_Color;
-
-    float solidShadow = texture(u_ShadowTex, alignedPosition.xy).r;
-
-    if (solidShadow < alignedPosition.z - zOffset) {
-        discard;
+    if (diffuse <= 0.0 || v_SkyLevel <= 0.0) {
+        return;
     }
 
-    float translucentShadow = texture(u_TranslucentDepthTex, alignedPosition.xy).r;
+    vec3 alignedPosition = alignPixel(vec2(textureSize(u_BlockTex, 0)), v_TexCoord, v_ShadowPosition, texCoordDx, texCoordDy, shadowDx, shadowDy);
+    vec4 color = textureGrad(u_BlockTex, v_TexCoord, texCoordDx, texCoordDy) * v_Color;
+    vec3 light = skyLightShadow(alignedPosition, int(u_Origin.w)) * diffuse * v_SkyLevel * u_LightColor.rgb;
 
-    if (translucentShadow < alignedPosition.z - zOffset) {
-        vec4 tint = texture(u_TranslucentColorTex, alignedPosition.xy);
-
-        color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
-    }
-
-    fragColor = vec4(color.rgb * color.a, 0);
+    fragColor = vec4(color.rgb * light * color.a * lightFogFade(v_ViewPosition), 0.0);
 }

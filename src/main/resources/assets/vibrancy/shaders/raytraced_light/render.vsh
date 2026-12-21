@@ -1,36 +1,46 @@
-#version 330 core
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <sodium:globals.glsl>
-#moj_import <sodium:chunk_vertex.glsl>
+#include <sodium:globals.glsl>
+#include <vibrancy:block_light.glsl>
 
-in vec3 a_Normal;
+layout(location = 0) out vec3 v_Position;
+layout(location = 1) out vec3 v_ViewPosition;
+layout(location = 2) out vec2 v_TexCoord;
+layout(location = 3) out vec4 v_Color;
 
-uniform vec3 u_WorldOffset;
-uniform ivec3 u_RegionOffset;
-uniform vec3 u_LightOffset;
-
-out vec3 v_Position;
-out vec2 v_TexCoord;
-out vec4 v_Color;
-out vec3 v_Normal;
-
-uvec3 _get_relative_chunk_coord(uint pos) {
-    // Packing scheme is defined by LocalSectionIndex
-    return uvec3(pos) >> uvec3(5u, 0u, 2u) & uvec3(7u, 3u, 7u);
-}
-
-vec3 _get_draw_translation(uint pos) {
-    return _get_relative_chunk_coord(pos) * vec3(16.0);
-}
+#ifdef TERRAIN
+#include <vibrancy:terrain_vertex.glsl>
+#else
+layout(location = 0) in vec3 Position;
+layout(location = 1) in vec2 UV0;
+#ifdef HAS_COLOR
+layout(location = 2) in vec4 Color;
+#endif
+#endif
 
 void main() {
+#ifdef TERRAIN
     _vert_init();
 
-    vec3 translation = _get_draw_translation(_draw_id);
+    // added up in the same order as Sodium does, so that depth matches
+    vec3 position = (_vert_position + (u_Origin.xyz + sectionOffset())) - u_CameraOffset;
 
-    gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(_vert_position + u_WorldOffset + translation, 1.0);
-    v_Position = _vert_position + translation + u_RegionOffset - u_LightOffset + a_Normal * 1e-3; // TODO
+    v_Position = _vert_position + sectionOffset() - u_LightPosition.xyz;
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
     v_Color = _vert_color;
-    v_Normal = a_Normal;
+#else
+    vec3 position = Position;
+
+    v_Position = Position - u_LightPosition.xyz;
+    v_TexCoord = UV0;
+#ifdef HAS_COLOR
+    v_Color = Color;
+#else
+    v_Color = vec4(1.0);
+#endif
+#endif
+
+    v_ViewPosition = position;
+    gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
 }

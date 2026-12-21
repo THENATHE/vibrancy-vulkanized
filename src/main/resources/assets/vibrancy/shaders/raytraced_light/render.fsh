@@ -1,53 +1,56 @@
-#version 330 core
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <vibrancy:pixel_alignment.glsl>
-#moj_import <vibrancy:shadow_map.glsl>
+#include <sodium:globals.glsl>
+#include <vibrancy:block_light.glsl>
+#include <vibrancy:pixel_alignment.glsl>
+#include <vibrancy:light_fog.glsl>
+#include <vibrancy:shadow_term.glsl>
 
-in vec3 v_Position;
-in vec2 v_TexCoord;
-in vec4 v_Color;
-in vec3 v_Normal;
+layout(location = 0) in vec3 v_Position; // relative to the light
+layout(location = 1) in vec3 v_ViewPosition; // relative to the camera
+layout(location = 2) in vec2 v_TexCoord;
+layout(location = 3) in vec4 v_Color;
 
 uniform sampler2D u_BlockTex;
 uniform sampler2D u_MaterialTex;
 
-uniform vec3 u_CameraPos;
-uniform vec3 u_LightColor;
-uniform float u_LightRadius;
-
-uniform sampler2D u_ShadowTex;
-uniform sampler2D u_DynamicShadowTex;
-uniform sampler2D u_TranslucentColorTex;
-uniform sampler2D u_TranslucentDepthTex;
-
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
-    vec2 atlasSize = textureSize(u_BlockTex, 0);
-    vec3 alignedPosition = alignPixel(ivec2(atlasSize), v_TexCoord, v_Position);
+    float lightRadius = u_Origin.w;
 
-    vec3 fragToLight = -alignedPosition;
-    float fragToLightDistance = length(alignedPosition);
-    vec3 cameraToFrag = alignedPosition - u_CameraPos;
-    vec3 reflected = normalize(reflect(cameraToFrag, v_Normal)) * fragToLightDistance;
-    float specularDistance = distance(fragToLight, reflected);
-    float specularMultiplier = 0.5 + 2 * exp(-specularDistance) * texture(u_MaterialTex, v_TexCoord).r;
+    vec2 texCoordDx = dFdx(v_TexCoord);
+    vec2 texCoordDy = dFdy(v_TexCoord);
+    vec3 positionDx = dFdx(v_ViewPosition);
+    vec3 positionDy = dFdy(v_ViewPosition);
 
-    vec4 color = vec4(clamp(1 - fragToLightDistance / u_LightRadius, 0.0, 1.0) * max(0, dot(v_Normal, normalize(-v_Position))) * specularMultiplier * u_LightColor, 1) * texture(u_BlockTex, v_TexCoord) * v_Color;
+    fragColor = vec4(0.0);
 
-    uint face = directionToFace(alignedPosition);
-    vec2 coords = faceAndDirectionToShadowCoords(alignedPosition, face);
-    float self = faceAndDirectionToDistance(alignedPosition, face);
+    vec3 normal = faceNormal(positionDx, positionDy, v_ViewPosition);
+    float diffuse = dot(normal, normalize(-v_Position));
 
-    coords = (coords + 1) * 0.5;
-    coords.x = (coords.x + float(face)) / 6.0;
+    // one texel of slack, alignPixel can move the position by that much
+    if (diffuse <= 0.0 || dot(v_Position, v_Position) > (lightRadius + 0.1) * (lightRadius + 0.1)) {
+        return;
+    }
 
-    // branchless and discardless
-    color.a *= step(self, texture(u_ShadowTex, coords).r * u_LightRadius);
-    color.a *= step(self, texture(u_DynamicShadowTex, coords).r * u_LightRadius);
+    vec3 position = v_Position + normal * 1e-3; // TODO
+    vec3 alignedPosition = alignPixel(vec2(textureSize(u_BlockTex, 0)), v_TexCoord, position, texCoordDx, texCoordDy, positionDx, positionDy);
+    float distanceToLight = length(alignedPosition);
 
-    vec4 tint = mix(texture(u_TranslucentColorTex, coords), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_TranslucentDepthTex, coords).r * u_LightRadius));
-    color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
+    if (distanceToLight >= lightRadius) {
+        return;
+    }
 
-    fragColor = vec4(color.rgb * color.a, 0);
+    vec4 color = textureGrad(u_BlockTex, v_TexCoord, texCoordDx, texCoordDy) * v_Color;
+    vec3 light = blockLightShadow(alignedPosition, normal, lightRadius, int(u_LightPosition.w));
+
+    vec3 cameraToFrag = v_ViewPosition + (alignedPosition - position);
+    vec3 reflected = normalize(reflect(cameraToFrag, normal)) * distanceToLight;
+    float specularDistance = distance(-alignedPosition, reflected);
+    float specular = 0.5 + 2.0 * exp(-specularDistance) * textureGrad(u_MaterialTex, v_TexCoord, texCoordDx, texCoordDy).r * u_LightColor.w;
+
+    light *= (1.0 - distanceToLight / lightRadius) * diffuse * specular * u_LightColor.rgb;
+    fragColor = vec4(color.rgb * light * color.a * lightFogFade(v_ViewPosition), 0.0);
 }

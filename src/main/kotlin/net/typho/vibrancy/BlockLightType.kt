@@ -16,11 +16,15 @@ import net.typho.vibrancy.storage.RaytracedLight
 import net.typho.vibrancy.util.StateFunction
 import org.joml.Vector3f
 import org.joml.Vector3fc
+import java.util.IdentityHashMap
 
 interface BlockLightType {
-    fun clear()
+    fun beginLoading()
 
+    /** Removes the fields it knows from [json]. */
     fun load(id: Identifier, json: JsonObject)
+
+    fun finishLoading()
 
     companion object {
         @JvmField
@@ -42,11 +46,18 @@ interface BlockLightType {
     object Raytraced : BlockLightType {
         @JvmField
         val id = Vibrancy.id("raytraced")
+        private var loading = mutableMapOf<BlockState, Info>()
+        // replaced as a whole, chunk builder threads read it at any time
         @JvmField
-        val registry = mutableMapOf<BlockState, Info>()
+        @Volatile
+        var registry: Map<BlockState, Info> = mapOf()
 
-        override fun clear() {
-            registry.clear()
+        override fun beginLoading() {
+            loading = IdentityHashMap()
+        }
+
+        override fun finishLoading() {
+            registry = loading
         }
 
         override fun load(id: Identifier, json: JsonObject) {
@@ -69,19 +80,17 @@ interface BlockLightType {
                 val radius = json.remove("radius")?.let { radiusCodec.decode(JsonOps.INSTANCE, it).getOrThrow(::IllegalStateException).first } ?: StateFunction(16f)
                 val enabled = json.remove("enabled")?.let { booleanCodec.decode(JsonOps.INSTANCE, it).getOrThrow(::IllegalStateException).first } ?: StateFunction(true)
                 val offset = json.remove("offset")?.let { offsetCodec.decode(JsonOps.INSTANCE, it).getOrThrow(::IllegalStateException).first } ?: StateFunction(Vector3f(0.5f))
+                val flicker = json.remove("flicker")?.let { floatCodec.decode(JsonOps.INSTANCE, it).getOrThrow(::IllegalStateException).first } ?: StateFunction(0f)
 
                 for (state in block.value().stateDefinition.possibleStates) {
                     if (enabled(state)) {
-                        registry[state] = Info(
+                        loading[state] = Info(
                             color(state).mul(brightness(state), Vector3f()),
                             radius(state),
-                            offset(state)
+                            offset(state),
+                            flicker(state)
                         )
                     }
-                }
-
-                if (!json.isEmpty) {
-                    throw IllegalStateException("Extra fields in block light $id: ${json.keySet()}")
                 }
             }
         }
@@ -92,18 +101,28 @@ interface BlockLightType {
             @JvmField
             val radius: Float,
             @JvmField
-            val offset: Vector3fc
+            val offset: Vector3fc,
+            /** How much the brightness changes over time, as a fraction of it. */
+            @JvmField
+            val flicker: Float
         )
     }
 
     object Subtle : BlockLightType {
         @JvmField
         val id = Vibrancy.id("subtle")
+        private var loading = mutableMapOf<BlockState, Info>()
+        // replaced as a whole, chunk builder threads read it at any time
         @JvmField
-        val registry = mutableMapOf<BlockState, Info>()
+        @Volatile
+        var registry: Map<BlockState, Info> = mapOf()
 
-        override fun clear() {
-            registry.clear()
+        override fun beginLoading() {
+            loading = IdentityHashMap()
+        }
+
+        override fun finishLoading() {
+            registry = loading
         }
 
         override fun load(id: Identifier, json: JsonObject) {
@@ -119,12 +138,8 @@ interface BlockLightType {
 
                 for (state in block.value().stateDefinition.possibleStates) {
                     if (enabled(state)) {
-                        registry[state] = Info(ARGB.multiply(color(state), ARGB.gray(brightness(state))))
+                        loading[state] = Info(ARGB.multiply(color(state), ARGB.gray(brightness(state))))
                     }
-                }
-
-                if (!json.isEmpty) {
-                    throw IllegalStateException("Extra fields in block light $id: ${json.keySet()}")
                 }
             }
         }

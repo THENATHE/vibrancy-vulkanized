@@ -1,5 +1,6 @@
 package net.typho.vibrancy.mixin.atlas;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -12,6 +13,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.atlas.SpriteResourceLoader;
 import net.minecraft.client.renderer.texture.atlas.SpriteSourceList;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.typho.vibrancy.Vibrancy;
@@ -24,6 +26,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -70,21 +73,14 @@ public class AtlasManagerMixin {
 
         CollectionsKt.filter(instance, stitch -> stitch.entry().config().definitionLocation().getNamespace().equals(Vibrancy.MOD_ID)).forEach(pending -> {
             SpriteResourceLoader resourceLoader = SpriteResourceLoader.create(pending.entry().config().additionalMetadata());
+            String path = pending.entry().config().definitionLocation().getPath();
+            String type = StringsKt.substringAfterLast(path, '/', "");
+            Identifier mainAtlasId = Identifier.bySeparator(StringsKt.substringBeforeLast(path, '/', path), '/');
+            CompletableFuture<SpriteLoader.Preparations> mainPreparations = CollectionsKt.first(instance, stitch -> stitch.entry().config().definitionLocation().equals(mainAtlasId)).preparations();
 
-            CompletableFuture.supplyAsync(() -> SpriteSourceList.load(resourceManager, pending.entry().config().definitionLocation()).list(resourceManager))
+            CompletableFuture.supplyAsync(() -> SpriteSourceList.load(resourceManager, pending.entry().config().definitionLocation()).list(resourceManager), executor)
                     .thenCompose(sprites -> SpriteLoaderAccessor.vibrancy$runSpriteSuppliers(resourceLoader, sprites, executor))
-                    .thenApply(sprites -> {
-                        String path = pending.entry().config().definitionLocation().getPath();
-                        String type = StringsKt.substringAfterLast(path, '/', "");
-                        Identifier mainAtlasId = Identifier.bySeparator(StringsKt.substringBeforeLast(path, '/', path), '/');
-                        SpriteLoader.Preparations mainAtlas;
-
-                        try {
-                            mainAtlas = CollectionsKt.first(instance, stitch -> stitch.entry().config().definitionLocation().equals(mainAtlasId)).preparations().get();
-                        } catch (Exception e) {
-                            throw new RuntimeException(e);
-                        }
-
+                    .thenCombineAsync(mainPreparations, (sprites, mainAtlas) -> {
                         var map = new HashMap<Identifier, TextureAtlasSprite>();
 
                         for (SpriteContents sprite : sprites) {
@@ -131,7 +127,7 @@ public class AtlasManagerMixin {
                                 map,
                                 CompletableFuture.runAsync(() -> map.values().forEach(s -> s.contents().increaseMipLevel(mainAtlas.mipLevel())), executor)
                         );
-                    })
+                    }, executor)
                     .whenComplete((value, throwable) -> {
                         if (value != null) {
                             pending.preparations().complete(value);
@@ -140,5 +136,18 @@ public class AtlasManagerMixin {
                         }
                     });
         });
+    }
+
+    // the overlay atlases reuse the block atlas sprite names on purpose, keep them out of the global lookup
+    @ModifyExpressionValue(
+            method = "updateSpriteMaps",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/resources/model/sprite/AtlasManager$PendingStitchResults;joinAndUpload()Ljava/util/Map;"
+            )
+    )
+    private Map<SpriteId, TextureAtlasSprite> hideOverlaySprites(Map<SpriteId, TextureAtlasSprite> original) {
+        original.keySet().removeIf(sprite -> sprite.atlasLocation().getNamespace().equals(Vibrancy.MOD_ID));
+        return original;
     }
 }

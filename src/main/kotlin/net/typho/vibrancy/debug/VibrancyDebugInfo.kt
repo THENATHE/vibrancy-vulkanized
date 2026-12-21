@@ -1,8 +1,16 @@
 package net.typho.vibrancy.debug
 
+import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
+import com.thenathe.vibrancyvulkanized.render.DrawMode
+import com.thenathe.vibrancyvulkanized.render.EntityGeometry
+import com.thenathe.vibrancyvulkanized.render.EntityShadowMaps
+import com.thenathe.vibrancyvulkanized.render.ShadowMapProvider
+import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider
+import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.debug.DebugGroup
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer
 import net.minecraft.client.gui.components.debug.DebugScreenEntry
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent
@@ -15,8 +23,9 @@ import net.minecraft.world.phys.HitResult
 import net.typho.vibrancy.SkyLight
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.storage.RaytracedLight
+import net.typho.vibrancy.storage.SubtleLightSection
+import net.typho.vibrancy.storage.SubtleLightStorage
 import net.typho.vibrancy.util.ShadowMap
-import org.joml.Vector3f
 import java.text.NumberFormat
 
 object VibrancyDebugInfo : DebugScreenEntry {
@@ -24,6 +33,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
     val numberFormat = NumberFormat.getInstance()
     @JvmField
     var selectedLight: RaytracedLight? = null
+
+    private val group = DebugGroup.Builder.titled("Vibrancy").build()
 
     init {
         numberFormat.setMaximumFractionDigits(2)
@@ -35,12 +46,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
         clientChunk: LevelChunk?,
         serverChunk: LevelChunk?
     ) {
-        val allBlockLightStorages = Vibrancy.allBlockLightStorages()
-
-        val group = Vibrancy.id("group")
-        val numBlockLights = allBlockLightStorages.sumOf { it.raytracedLights.size }
-        val numSubtleLights = allBlockLightStorages.sumOf { it.subtleLights.size }
-        val numberFormat = NumberFormat.getInstance()
+        val lights = Vibrancy.allBlockLightStorages().flatMap { it.raytracedLights.values }
+        val subtleSections = SubtleLightStorage.sections.values
 
         fun checkCount(type: String, `actual`: Int, expected: Int) {
             if (actual == expected) {
@@ -50,39 +57,36 @@ object VibrancyDebugInfo : DebugScreenEntry {
             }
         }
 
-        displayer.addToGroup(group, "${ChatFormatting.BOLD}Vibrancy")
-        displayer.addToGroup(group, "- Sections changed: ${Vibrancy.sectionsChangedThisFrame}")
-        displayer.addToGroup(group, "- Draw calls: ${Vibrancy.drawCallsThisFrame}")
+        displayer.addToGroup(group, "- Sections changed: ${Vibrancy.sectionsChangedLastFrame}")
+        displayer.addToGroup(group, "- Draw calls: ${Vibrancy.drawCallsThisFrame} (${DrawMode.current.name.lowercase()})")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Raytraced Lights")
-        val avgCollects = allBlockLightStorages.flatMap { it.raytracedLights.values.map { it.numCollects } }.average()
-        val avgUpdates = allBlockLightStorages.flatMap { it.raytracedLights.values.map { it.numUpdates } }.average()
-        displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.lightsCollected }} (avg. ${numberFormat.format(avgCollects)})")
-        displayer.addToGroup(group, "- Updated (this frame): ${allBlockLightStorages.sumOf { it.lightsUpdated }} (avg. ${numberFormat.format(avgUpdates)})")
-        displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.lightsRendered }}/$numBlockLights")
+        displayer.addToGroup(group, "- Collected (this frame): ${BlockLightRenderer.collected} (avg. ${average(lights.map { it.numCollects })})")
+        (BlockLightRenderer.shadows as? ShadowMapProvider)?.let {
+            displayer.addToGroup(group, "- Updated (this frame): ${it.updatedMaps} (avg. ${average(lights.map { it.numUpdates })})")
+            displayer.addToGroup(group, "- Entity shadows: ${EntityShadowMaps.count} light(s), ${EntityGeometry.lastEntryCount} model(s)")
+        }
+        displayer.addToGroup(group, "- Rendered: ${BlockLightRenderer.rendered}/${BlockLightRenderer.total}")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Subtle Lights")
-        val avgSubtleCollects = allBlockLightStorages.flatMap { it.subtleLights.values.map { it.numCollects } }.average()
-        val avgSubtleUpdates = allBlockLightStorages.flatMap { it.subtleLights.values.map { it.numUpdates } }.average()
-        displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.subtleLightsCollected }} (avg. ${numberFormat.format(avgSubtleCollects)})")
-        displayer.addToGroup(group, "- Updated (this frame): ${allBlockLightStorages.sumOf { it.subtleLightsUpdated }} (avg. ${numberFormat.format(avgSubtleUpdates)})")
-        displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.subtleLightsRendered }}/$numSubtleLights")
+        displayer.addToGroup(group, "- Updated (this frame): ${SubtleLightStorage.updated} (avg. ${average(subtleSections.map { it.numUpdates })})")
+        displayer.addToGroup(group, "- Rendered: ${SubtleLightStorage.rendered}/${subtleSections.size} (${SubtleLightAtlas.pageCount} page(s))")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Sky Light")
 
         if (SkyLight.isRendered) {
-            // TODO
+            (SkyLight.shadows as? SkyShadowMapProvider)?.let { displayer.addToGroup(group, "- Updated ${it.updates} times") }
         } else {
             displayer.addToGroup(group, "- Not rendered")
         }
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Memory Usage")
-
-        checkCount("Block lights", RaytracedLight.count, numBlockLights)
-        checkCount("Block light batches", RaytracedLight.BatchGroup.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.batches.size } })
-        checkCount("Shadow maps", ShadowMap.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numShadowMaps } } + SkyLight.NUM_SHADOW_MAPS)
-        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numTranslucentShadowMaps } } + (if (SkyLight.shadowMap.translucent == null) 0 else 1))
+        checkCount("Block lights", RaytracedLight.count, lights.size)
+        checkCount("Subtle light sections", SubtleLightSection.count, subtleSections.size)
+        displayer.addToGroup(group, "- Shadow maps: ${ShadowMap.count}")
     }
+
+    private fun average(values: List<Int>) = numberFormat.format(if (values.isEmpty()) 0.0 else values.average())
 
     @JvmStatic
     fun displayExtra(graphics: GuiGraphicsExtractor) {
@@ -97,6 +101,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
             val light = Vibrancy.getBlockLightAt(hitResult.blockPos)
 
             if (light != null) {
+                val shadows = BlockLightRenderer.shadows as? ShadowMapProvider
+                val translucent = shadows?.getTranslucentMap(light)
                 selectedLight = light
                 graphics.tooltip(
                     Minecraft.getInstance().font,
@@ -105,30 +111,33 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         add(line(Component.literal("- Block: ").append(light.state.block.name)))
                         add(line("- Crosses ${light.sections.size} region(s), ${light.sections.values.sumOf { it.size }} section(s)"))
                         add(line("- Collected ${light.numCollects} times${if (light.collectDirty) " (dirty)" else ""}"))
-                        add(line("- Updated ${light.numUpdates} times${if (light.updateDirty) " (dirty)" else ""}"))
+                        add(line("- Updated ${light.numUpdates} times${if (shadows?.isDirty(light) == true) " (dirty)" else ""}"))
 
                         if (light.animatedTextures.isNotEmpty()) {
                             add(line("- ${light.animatedTextures.size} animated texture(s)"))
                         }
 
-                        add(line("Shadow Map:"))
-                        add(ShadowMapTooltipComponent(light.shadowMap.solid.colorTextureView!!, 144))
-                        add(ShadowMapTooltipComponent(light.shadowMap.solid.depthTextureView!!, 144))
+                        shadows?.getSolidMap(light)?.let {
+                            add(line("Shadow Map:"))
+                            add(ShadowMapTooltipComponent(it.depth, 288))
+                        }
 
-                        add(line(if (light.shadowMap.translucent == null) "No translucent" else "Has translucent"))
+                        add(line(if (translucent == null) "No translucent" else "Has translucent"))
+                        translucent?.let { add(ShadowMapTooltipComponent(it.color, 288)) }
 
                         add(line(Component.literal("Press ").append(Vibrancy.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
                     },
                     graphics.guiWidth() / 2,
                     graphics.guiHeight() / 2,
                     DefaultTooltipPositioner.INSTANCE,
-                    null
+                    null,
+                    0
                 )
 
                 // TODO this buffers input
                 while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
                     light.collectDirty = true
-                    light.updateDirty = true
+                    BlockLightRenderer.shadows.invalidate(light)
                 }
             }
         } else if (SkyLight.isRendered) {
@@ -140,15 +149,18 @@ object VibrancyDebugInfo : DebugScreenEntry {
                     buildList {
                         add(line("Sky Light"))
                         add(line("- Direction: ${SkyLight.lightDirection.toString(numberFormat)}"))
-                        add(line("- Color: ${SkyLight.lightColor.xyz(Vector3f()).mul(SkyLight.lightColor.w).toString(numberFormat)}"))
+                        add(line("- Color: ${SkyLight.lightColor.toString(numberFormat)}"))
 
-                        add(line("Shadow Map:"))
-                        add(ShadowMapTooltipComponent(SkyLight.shadowMap.solid.colorTextureView!!, 256))
+                        (SkyLight.shadows as? SkyShadowMapProvider)?.solidMap?.let {
+                            add(line("Shadow Map:"))
+                            add(ShadowMapTooltipComponent(it.depth, 256))
+                        }
                     },
                     graphics.guiWidth() / 2,
                     graphics.guiHeight() / 2,
                     DefaultTooltipPositioner.INSTANCE,
-                    null
+                    null,
+                    0
                 )
             }
         }

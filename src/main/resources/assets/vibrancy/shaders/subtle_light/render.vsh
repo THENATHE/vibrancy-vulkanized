@@ -1,31 +1,27 @@
-#version 330 core
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <sodium:globals.glsl>
-#moj_import <sodium:chunk_vertex.glsl>
+#include <sodium:globals.glsl>
+#include <vibrancy:terrain_vertex.glsl>
 
-uniform vec3 u_WorldOffset;
-uniform ivec3 u_RegionOffset;
+layout(push_constant) uniform SubtleLight {
+    vec4 u_Origin; // region origin relative to the camera's block, w: brightness
+    vec4 u_Tile; // first texel of the section's tile in the light atlas
+};
 
-out vec3 v_Position;
-out vec2 v_TexCoord;
-out vec4 v_Color;
-
-uvec3 _get_relative_chunk_coord(uint pos) {
-    // Packing scheme is defined by LocalSectionIndex
-    return uvec3(pos) >> uvec3(5u, 0u, 2u) & uvec3(7u, 3u, 7u);
-}
-
-vec3 _get_draw_translation(uint pos) {
-    return _get_relative_chunk_coord(pos) * vec3(16.0);
-}
+layout(location = 0) out vec3 v_Position;
+layout(location = 1) out vec3 v_ViewPosition;
+layout(location = 2) out vec2 v_TexCoord;
+layout(location = 3) out vec4 v_Color;
 
 void main() {
     _vert_init();
 
-    vec3 translation = _get_draw_translation(_draw_id);
+    vec3 position = (_vert_position + (u_Origin.xyz + sectionOffset())) - u_CameraOffset;
 
-    gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(_vert_position + u_WorldOffset + translation, 1.0);
     v_Position = _vert_position;
+    v_ViewPosition = position;
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
     v_Color = _vert_color;
+    gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
 }

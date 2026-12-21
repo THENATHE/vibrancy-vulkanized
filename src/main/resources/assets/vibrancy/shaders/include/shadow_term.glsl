@@ -1,0 +1,45 @@
+// How much of a block light reaches a point, as a colour. Terrain shadows come from a LightShadowProvider, each supplies
+// vec3 terrainShadow(vec3 lightToFrag, vec3 normal, float radius, int flags)
+// and picks it with the define from LightShadowProvider.shaderDefine. Entity shadows are the same for all of them.
+#include <vibrancy:shadow_map.glsl>
+
+uniform sampler2D u_EntityShadowTex;
+
+const int FLAG_ENTITIES = 1;
+
+struct ShadowMapSample {
+    vec2 texel;
+    ivec2 minTexel;
+    ivec2 maxTexel;
+    float self;
+};
+
+ShadowMapSample locateInShadowMap(vec3 lightToFrag) {
+    int face = directionToFace(lightToFrag);
+    vec3 faceSpace = directionToFaceSpace(lightToFrag, face);
+    ivec2 minTexel = ivec2(face * int(SHADOW_FACE_SIZE), 0);
+
+    return ShadowMapSample(
+        (faceSpace.xy / faceSpace.z * 0.5 + 0.5) * SHADOW_FACE_SIZE + vec2(minTexel),
+        minTexel,
+        minTexel + int(SHADOW_FACE_SIZE) - 1,
+        faceSpace.z
+    );
+}
+
+bool isBehind(sampler2D map, ShadowMapSample location, float radius) {
+    float occluder = shadowDepthToDistance(fetchLinear(map, location.texel, location.minTexel, location.maxTexel).r, radius);
+    return location.self > occluder * 1.0005 + 1e-3;
+}
+
+#ifdef SHADOW_MAPS
+#include <vibrancy:shadow_map_term.glsl>
+#endif
+
+vec3 blockLightShadow(vec3 lightToFrag, vec3 normal, float radius, int flags) {
+    if ((flags & FLAG_ENTITIES) != 0 && isBehind(u_EntityShadowTex, locateInShadowMap(lightToFrag), radius)) {
+        return vec3(0.0);
+    }
+
+    return terrainShadow(lightToFrag, normal, radius, flags);
+}

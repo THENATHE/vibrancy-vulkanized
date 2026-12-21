@@ -1,34 +1,55 @@
-#version 330 core
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <vibrancy:shadow_map.glsl>
-#moj_import <sodium:globals.glsl>
-#moj_import <sodium:chunk_vertex.glsl>
+#include <vibrancy:shadow_map.glsl>
+#include <sodium:chunk_material.glsl>
 
-in vec3 a_Normal;
+layout(push_constant) uniform SkyShadowMap {
+    mat4 u_SkyMat;
+    vec4 u_Origin; // terrain: region origin relative to the point the map is centred on
+};
 
-uniform mat4 u_SkyMat;
-uniform vec3 u_LightOffset;
-uniform uint u_Face;
+uniform sampler2D u_BlockTex;
 
-flat out uint v_Material;
-out vec2 v_TexCoord;
-out vec4 v_Color;
+layout(location = 0) flat out float v_AlphaCutoff;
+layout(location = 1) out vec2 v_TexCoord;
+layout(location = 2) out vec4 v_Color;
 
-uvec3 _get_relative_chunk_coord(uint pos) {
-    // Packing scheme is defined by LocalSectionIndex
-    return uvec3(pos) >> uvec3(5u, 0u, 2u) & uvec3(7u, 3u, 7u);
-}
+#ifdef TERRAIN
+#include <vibrancy:terrain_vertex.glsl>
 
-vec3 _get_draw_translation(uint pos) {
-    return _get_relative_chunk_coord(pos) * vec3(16.0);
-}
+const float SUB_TEXEL_PRECISION = 256.0;
+#else
+layout(location = 0) in vec3 Position;
+layout(location = 1) in vec2 UV0;
+#ifdef HAS_COLOR
+layout(location = 2) in vec4 Color;
+#endif
+#endif
 
 void main() {
+#ifdef TERRAIN
     _vert_init();
 
-    vec4 coords = u_SkyMat * vec4(_vert_position + _get_draw_translation(_draw_id) + u_LightOffset, 1.0);
-    gl_Position = vec4(skyLightFisheye(coords.xyz), 1);
-    v_Material = _material_params;
-    v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
+    vec3 position = _vert_position + sectionOffset() + u_Origin.xyz;
+    // same inset as Sodium's u_TexCoordShrink, whose buffer is not filled yet when the maps are drawn
+    vec2 inset = 1.0 / 32768.0 - 1.0 / (vec2(textureSize(u_BlockTex, 0)) * SUB_TEXEL_PRECISION);
+
+    v_AlphaCutoff = _material_alpha_cutoff(_material_params);
+    v_TexCoord = _vert_tex_diffuse_coord_bias * inset + _vert_tex_diffuse_coord;
     v_Color = _vert_color;
+#else
+    vec3 position = Position;
+
+    v_AlphaCutoff = 0.1;
+    v_TexCoord = UV0;
+#ifdef HAS_COLOR
+    v_Color = Color;
+#else
+    v_Color = vec4(1.0);
+#endif
+#endif
+
+    vec3 mapped = skyLightFisheye((u_SkyMat * vec4(position, 1.0)).xyz);
+    gl_Position = vec4(mapped.xy, reversedDepthToClip(0.5 - mapped.z * 0.5, 1.0), 1.0);
 }
