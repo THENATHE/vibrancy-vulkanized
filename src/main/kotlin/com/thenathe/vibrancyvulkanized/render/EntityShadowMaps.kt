@@ -43,8 +43,7 @@ object EntityShadowMaps {
     /** [lights] is the ones about to be drawn, nearest first. */
     fun update(lights: List<RaytracedLight>, frame: LightFrame) {
         ShadowMap.empty // has to exist before the render pass that binds it
-        lit.forEach { it.entityShadows = null }
-        lit.clear()
+        forgetLights()
         findLitEntries(lights)
 
         if (lit.isEmpty()) {
@@ -56,6 +55,11 @@ object EntityShadowMaps {
         if (lit.any { it.entityShadows!!.hasTint }) {
             tintMaps = withRows(tintMaps, lit.size, true, "Light entity tint maps").also { draw(it, frame) }
         }
+    }
+
+    private fun forgetLights() {
+        lit.forEach { it.entityShadows = null }
+        lit.clear()
     }
 
     private fun findLitEntries(lights: List<RaytracedLight>) {
@@ -131,12 +135,18 @@ object EntityShadowMaps {
     private fun drawRow(pass: RenderPass, batch: EntityBatch, row: Int, isTint: Boolean, frame: LightFrame) {
         val light = lit[row]
         val start = row * EntityGeometry.entries.size
+        var faces = 0
+
+        for (part in 0 until batch.size) {
+            faces = faces or facesOfEntries[start + batch.entry(part).index]
+        }
 
         for (face in 0 until CubeShadowProjection.FACES) {
-            if (!batch.collect { facesOfEntries[start + it.index] and (1 shl face) != 0 }) {
+            if (faces and (1 shl face) == 0) {
                 continue
             }
 
+            batch.collect { facesOfEntries[start + it.index] and (1 shl face) != 0 }
             pass.setViewport(
                 face * CubeShadowProjection.FACE_SIZE,
                 row * CubeShadowProjection.FACE_SIZE,
@@ -174,6 +184,7 @@ object EntityShadowMaps {
     }
 
     fun close() {
+        forgetLights()
         solidMaps?.close()
         tintMaps?.close()
         solidMaps = null
