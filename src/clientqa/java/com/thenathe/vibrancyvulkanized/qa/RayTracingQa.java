@@ -500,7 +500,9 @@ public final class RayTracingQa implements FabricClientGameTest {
     private void failure() {
         context.runOnClient(client -> {
             try {
-                Object mesher = field(field(field(RayTracing.INSTANCE, "scene"), "terrain"), "mesher");
+                var scene = RayTracing.class.getDeclaredField("scene");
+                scene.setAccessible(true);
+                Object mesher = field(field(scene.get(null), "terrain"), "mesher");
                 ((ExecutorService) field(mesher, "worker")).shutdown();
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);

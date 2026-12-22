@@ -31,15 +31,15 @@ object TracedIllumination {
     fun notice(): Component? = when {
         HardwareRayTracing.unavailableReason() != null ->
             Component.translatable("config.vibrancy.globalIllumination.mode.no_ray_tracing", HardwareRayTracing.unavailableReason()!!)
-        RayTracing.needsRestart -> Component.translatable("config.vibrancy.globalIllumination.mode.restart")
-        VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED && RayTracing.failure != null ->
-            Component.translatable("config.vibrancy.globalIllumination.mode.failed", RayTracing.failure!!)
+        RayTracing.getNeedsRestart() -> Component.translatable("config.vibrancy.globalIllumination.mode.restart")
+        VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED && RayTracing.getFailure() != null ->
+            Component.translatable("config.vibrancy.globalIllumination.mode.failed", RayTracing.getFailure()!!)
         else -> null
     }
 
     /** Outside of render passes, after the structure for rays was brought up to date. */
     internal fun update(frame: LightFrame, sources: LightSources, isVisible: (Long) -> Boolean) {
-        val scene = RayTracing.illuminationScene
+        val scene = RayTracing.getIlluminationScene()
 
         if (scene == null) {
             stop()
