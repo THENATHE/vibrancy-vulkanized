@@ -920,6 +920,8 @@ public final class VibrancyQa implements FabricClientGameTest {
         command("time set 3000");
         stand(0.5, -57.5, -1.5, 0, 22);
         command("tick freeze");
+        // the first change is drawn whenever the last one was in an earlier tick
+        command("fill 3 -60 6 3 -57 6 stone");
         context.waitTicks(40);
         int before = skyUpdates();
         command("fill 0 -60 6 0 -57 6 stone");
