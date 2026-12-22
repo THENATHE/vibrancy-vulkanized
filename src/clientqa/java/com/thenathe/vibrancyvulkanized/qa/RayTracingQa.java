@@ -518,6 +518,11 @@ public final class RayTracingQa implements FabricClientGameTest {
         picture("recovered-traced");
     }
 
+    /** The torch's smoke differs between two pictures. */
+    private void clearSmoke() {
+        context.runOnClient(client -> client.particleEngine.clearParticles());
+    }
+
     /** With the pack in qa/broken_entity_rays, whose shader with rays works for terrain but not for entities. */
     private void rejected() throws IOException {
         VibrancySettings.flickerStrength = 0;
@@ -529,10 +534,13 @@ public final class RayTracingQa implements FabricClientGameTest {
         check("ray tracing is given up", RayTracing.getFailure() != null && !RayTracing.isActive(), RayTracing.getFailure());
         check("the light is still drawn", BlockLightRenderer.INSTANCE.getRendered() == 1, BlockLightRenderer.INSTANCE.getRendered());
         picture("rejected");
+        clearSmoke();
         byte[] fallback = Files.readAllBytes(context.takeScreenshot("rejected-again"));
         rayTracing(false);
+        clearSmoke();
         int difference = AmbientQa.largestDifference(fallback, Files.readAllBytes(context.takeScreenshot("shadow-maps")));
-        check("entities are lit as with shadow maps", difference <= 2, difference);
+        // the game's own torch light flickers by a few levels, an entity without this light is off by far more
+        check("entities are lit as with shadow maps", difference <= 8, difference);
     }
 
     private static Object field(Object owner, String name) throws ReflectiveOperationException {
