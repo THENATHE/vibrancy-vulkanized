@@ -12,6 +12,7 @@ Start with the row that matches what you need.
 | [OPTIMIZATION-OPPORTUNITIES.md](OPTIMIZATION-OPPORTUNITIES.md) | Where v6 does unnecessary work and what to do instead. |
 | `changes/` | One detailed record per area of work, listed in CHANGES-FROM-UPSTREAM. |
 | [RT-DESIGN.md](RT-DESIGN.md) | How hardware ray tracing works, what it costs, and what to expect on other graphics cards. The changes made for it are in [changes/hardware-ray-tracing.md](changes/hardware-ray-tracing.md). |
+| [changes/surface-shading.md](changes/surface-shading.md) | How Faux PBR and raking light work, and how resource packs can correct a block's surface. |
 
 The comparison, the plan and the optimization list describe upstream v6 at commit `b71936c5`. They are a record of the starting point and are not updated as the fork changes. Work done from them is recorded in `changes/`.
 

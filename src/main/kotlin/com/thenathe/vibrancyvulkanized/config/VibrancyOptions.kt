@@ -33,6 +33,11 @@ object VibrancyOptions {
         ),
         FactorSetting("globalIllumination.strength", GENERAL, VibrancySettings::globalIlluminationStrength, 0.25f..2f),
 
+        BooleanSetting("fauxPbr.enabled", GENERAL, VibrancySettings::fauxPbrEnabled),
+        FactorSetting("fauxPbr.strength", GENERAL, VibrancySettings::fauxPbrStrength, 0.25f..2f),
+        BooleanSetting("rakingLight.enabled", GENERAL, VibrancySettings::rakingLightEnabled),
+        FactorSetting("rakingLight.strength", GENERAL, VibrancySettings::rakingLightStrength, 0.25f..2f),
+
         BooleanSetting("blockLights.raytraced.enabled", BLOCK_LIGHTS, VibrancySettings::raytracedLightsEnabled),
         FactorSetting("blockLights.raytraced.brightness", BLOCK_LIGHTS, VibrancySettings::raytracedLightBrightness, 0.1f..2f),
         IntSetting("blockLights.raytraced.maxRendered", BLOCK_LIGHTS, VibrancySettings::maxRaytracedLights, 25..1000, 25, lowEndDefault = 200),

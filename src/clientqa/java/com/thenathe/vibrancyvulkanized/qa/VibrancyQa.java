@@ -53,8 +53,8 @@ public final class VibrancyQa implements FabricClientGameTest {
         this.context = context;
         String scenario = System.getProperty("vibrancy.qa.scenario", "all");
 
-        // RayTracingQa's and AmbientQa's
-        if (scenario.startsWith("rt") || scenario.startsWith("ambient")) {
+        // RayTracingQa's, AmbientQa's and ShadingQa's
+        if (scenario.startsWith("rt") || scenario.startsWith("ambient") || scenario.startsWith("shading")) {
             return;
         }
 
@@ -849,6 +849,8 @@ public final class VibrancyQa implements FabricClientGameTest {
             compareWhileOff(vanilla, time, "face-shading", () -> VibrancySettings.removeFaceShading = false, () -> VibrancySettings.removeFaceShading = true);
             compareWhileOff(vanilla, time, "smooth", () -> VibrancySettings.vanillaLight = VanillaLightMode.SMOOTH, () -> {});
             compareWhileOff(vanilla, time, "global-illumination", () -> VibrancySettings.globalIllumination = GlobalIllumination.ON, () -> VibrancySettings.globalIllumination = GlobalIllumination.OFF);
+            compareWhileOff(vanilla, time, "faux-pbr", () -> VibrancySettings.fauxPbrEnabled = true, () -> VibrancySettings.fauxPbrEnabled = false);
+            compareWhileOff(vanilla, time, "raking-light", () -> VibrancySettings.rakingLightEnabled = true, () -> VibrancySettings.rakingLightEnabled = false);
             check("smooth light waits for the mod, " + time, !AmbientLight.INSTANCE.isSmooth(), "");
 
             context.runOnClient(client -> VibrancySettings.enabled = true);

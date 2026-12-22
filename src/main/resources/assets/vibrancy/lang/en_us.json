@@ -39,6 +39,17 @@
   "config.vibrancy.globalIllumination.strength": "Strength",
   "config.vibrancy.globalIllumination.strength.tooltip": "How bright the bounced light is.",
 
+  "config.vibrancy.fauxPbr": "Faux PBR",
+  "config.vibrancy.fauxPbr.enabled": "Enabled",
+  "config.vibrancy.fauxPbr.enabled.tooltip": "Blocks and water shine where you look at them from a shallow angle: they reflect the mod's lights, the sun, the moon and the colour of the sky. How much depends on what a block is made of. The world around them is not reflected. No special resource pack is needed.",
+  "config.vibrancy.fauxPbr.strength": "Strength",
+  "config.vibrancy.fauxPbr.strength.tooltip": "How bright the reflections are.",
+  "config.vibrancy.rakingLight": "Raking Light",
+  "config.vibrancy.rakingLight.enabled": "Enabled",
+  "config.vibrancy.rakingLight.enabled.tooltip": "Light that comes from the side catches on the bumps of bricks, planks and other blocks and leaves the gaps between them dark. The bumps are guessed from the light and dark parts of each texture, so painted details can look like dents. Works for the mod's lights with shadows, the sun and the moon.",
+  "config.vibrancy.rakingLight.strength": "Strength",
+  "config.vibrancy.rakingLight.strength.tooltip": "How deep the bumps look.",
+
   "config.vibrancy.blockLights": "Block Lights",
   "config.vibrancy.blockLights.raytraced": "Lights with Shadows",
   "config.vibrancy.blockLights.raytraced.enabled": "Enabled",

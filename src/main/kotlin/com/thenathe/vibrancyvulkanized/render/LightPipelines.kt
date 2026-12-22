@@ -14,6 +14,7 @@ import com.mojang.renderpearl.api.pipeline.CompareOp
 import com.mojang.renderpearl.api.pipeline.DepthStencilState
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology
 import com.mojang.renderpearl.api.pipeline.UniformType
+import com.thenathe.vibrancyvulkanized.surface.SurfaceShading
 import net.caffeinemc.mods.sodium.client.SodiumClientMod
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkMeshFormats
 import net.minecraft.client.renderer.BindGroupLayouts
@@ -99,9 +100,12 @@ object LightPipelines {
     private fun surfaceVariant(name: String, translucent: Boolean) =
         name + (if (translucent) "_translucent" else "") + (if (hasSphericalFog) "_spherical_fog" else "")
 
+    /** Textures of entities have no surface data. */
+    private fun shading(format: VertexFormat?, translucent: Boolean) = if (format == null) SurfaceShading.variant(translucent) else ""
+
     /** Pass null for [format] to get the terrain version. */
     fun blockLight(shadows: LightShadowProvider, format: VertexFormat? = null, translucent: Boolean = false) =
-        getOrCreate("raytraced_light/render", surfaceVariant(shadows.shaderDefine, translucent), format ?: terrainFormat) {
+        getOrCreate("raytraced_light/render", surfaceVariant(shadows.shaderDefine, translucent) + shading(format, translucent), format ?: terrainFormat) {
             onSurface(translucent)
 
             if (format == null) {
@@ -121,6 +125,11 @@ object LightPipelines {
             // the game draws many entity models without culling
             withCull(format == null)
             withColorTargetState(additive)
+
+            if (format == null) {
+                SurfaceShading.configure(this, translucent, BlendFactor.ONE)
+            }
+
             withPushConstantSize((if (shadows.hasShadowData) 5 else 4) * PushConstants.VEC4)
         }
 
@@ -148,7 +157,7 @@ object LightPipelines {
 
     /** Pass null for [format] to get the terrain version. */
     fun skyLight(shadows: SkyShadowProvider, format: VertexFormat? = null, translucent: Boolean = false) =
-        getOrCreate("sky_light/render", surfaceVariant(shadows.shaderDefine, translucent), format ?: terrainFormat) {
+        getOrCreate("sky_light/render", surfaceVariant(shadows.shaderDefine, translucent) + shading(format, translucent), format ?: terrainFormat) {
             onSurface(translucent)
 
             if (format == null) {
@@ -159,6 +168,23 @@ object LightPipelines {
             withBindGroupLayout(shadows.bindGroupLayout)
             withCull(format == null)
             withColorTargetState(screen)
+
+            if (format == null) {
+                SurfaceShading.configure(this, translucent, BlendFactor.ONE_MINUS_DST_COLOR)
+            }
+
+            withPushConstantSize(PushConstants.MAT4 + 3 * PushConstants.VEC4)
+        }
+
+    /** What terrain reflects of the sky, for when there is no light from it to be drawn along with. */
+    fun skySheen(translucent: Boolean) =
+        getOrCreate("sky_light/render", surfaceVariant("sheen_only", translucent) + shading(null, translucent), terrainFormat) {
+            onSurface(translucent)
+            onTerrain(translucent)
+            withShaderDefine("SHEEN_ONLY")
+            withCull(true)
+            withColorTargetState(screen)
+            SurfaceShading.configure(this, translucent, BlendFactor.ONE_MINUS_DST_COLOR)
             withPushConstantSize(PushConstants.MAT4 + 3 * PushConstants.VEC4)
         }
 
@@ -208,6 +234,10 @@ object LightPipelines {
         val compiled = RenderSystem.getCompiledPipelineNullable(pipeline, pass.activeSubpass())
 
         if (compiled == null) {
+            if (SurfaceShading.isUsedBy(pipeline)) {
+                SurfaceShading.giveUp()
+            }
+
             if (failed.add(pipeline)) {
                 LOGGER.error("(Vibrancy) Pipeline {} could not be compiled on {}, the lights that need it are disabled", pipeline.location, RenderSystem.getDevice().deviceInfo.name())
             }

@@ -71,6 +71,8 @@ class VibrancyOptionsTest {
     @Test
     fun `what the user asked to be off is off`() {
         assertFalse(VibrancyOptions.all.single { it.id == "rayTracing.enabled" }.default as Boolean)
+        assertFalse(VibrancyOptions.all.single { it.id == "fauxPbr.enabled" }.default as Boolean)
+        assertFalse(VibrancyOptions.all.single { it.id == "rakingLight.enabled" }.default as Boolean)
         assertEquals(VanillaLightMode.UNCHANGED, VibrancyOptions.all.single { it.id == "appearance.vanillaLight" }.default)
         assertNotNull(VibrancyOptions.all.single { it.id == "rayTracing.entityShadowMethod" }.unavailableReason())
     }

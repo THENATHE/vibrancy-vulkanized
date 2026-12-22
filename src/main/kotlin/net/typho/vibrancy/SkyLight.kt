@@ -11,6 +11,7 @@ import com.thenathe.vibrancyvulkanized.render.PushConstants
 import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider
 import com.thenathe.vibrancyvulkanized.render.SkyShadowProvider
 import com.thenathe.vibrancyvulkanized.render.drawVisibleTerrain
+import com.thenathe.vibrancyvulkanized.surface.SurfaceShading
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.util.Mth
@@ -133,11 +134,11 @@ object SkyLight {
     }
 
     fun render(pass: RenderPass, frame: LightFrame, translucent: Boolean) {
-        if (!isRendered) {
+        if (!isRendered && !SurfaceShading.hasSkySheen) {
             return
         }
 
-        val pipeline = LightPipelines.skyLight(shadows, translucent = translucent)
+        val pipeline = if (isRendered) LightPipelines.skyLight(shadows, translucent = translucent) else LightPipelines.skySheen(translucent)
 
         if (!LightPipelines.use(pass, pipeline)) {
             return
@@ -145,7 +146,7 @@ object SkyLight {
 
         BlockLightRenderer.bindTerrainTextures(pass)
 
-        val flags = shadows.bind(pass)
+        val flags = if (isRendered) shadows.bind(pass) else 0
 
         drawVisibleTerrain(pass, pipeline, translucent) { region ->
             PushConstants.begin()
