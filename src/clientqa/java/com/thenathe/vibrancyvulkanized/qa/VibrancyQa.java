@@ -166,8 +166,8 @@ public final class VibrancyQa implements FabricClientGameTest {
 
         command("setblock 4 -60 8 air");
         context.waitTicks(10);
-        check("a removed light is gone", BlockLightRenderer.INSTANCE.getTotal() == 1 && RaytracedLight.Companion.getCount() == 1,
-                BlockLightRenderer.INSTANCE.getTotal() + "/" + RaytracedLight.Companion.getCount());
+        check("a removed light is gone", BlockLightRenderer.INSTANCE.getTotal() == 1 && RaytracedLight.getCount() == 1,
+                BlockLightRenderer.INSTANCE.getTotal() + "/" + RaytracedLight.getCount());
 
         // across the borders of chunks and sections, and below zero
         clear();
@@ -247,7 +247,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         command("setblock 6 -60 8 brewing_stand");
         stand(0.5, -57.5, 1.5, 0, 25);
         both("subtle");
-        check("subtle sections rendered", SubtleLightStorage.INSTANCE.getRendered() > 0, SubtleLightStorage.INSTANCE.getRendered());
+        check("subtle sections rendered", SubtleLightStorage.getRendered() > 0, SubtleLightStorage.getRendered());
         clear();
         context.waitTicks(10);
         check("subtle sections are removed", SubtleLightStorage.sections.isEmpty(), SubtleLightStorage.sections.size());
@@ -266,7 +266,7 @@ public final class VibrancyQa implements FabricClientGameTest {
 
         command("time set 3000");
         both("sky-morning");
-        check("sky light rendered", SkyLight.INSTANCE.isRendered(), "");
+        check("sky light rendered", SkyLight.isRendered(), "");
         command("time set noon");
         both("sky-noon");
         command("time set 11500");
@@ -280,9 +280,9 @@ public final class VibrancyQa implements FabricClientGameTest {
         command("weather clear");
         context.waitTicks(130);
 
-        int before = ((SkyShadowMapProvider) SkyLight.INSTANCE.getShadows()).getUpdates();
+        int before = ((SkyShadowMapProvider) SkyLight.getShadows()).getUpdates();
         context.waitTicks(40);
-        int updates = ((SkyShadowMapProvider) SkyLight.INSTANCE.getShadows()).getUpdates() - before;
+        int updates = ((SkyShadowMapProvider) SkyLight.getShadows()).getUpdates() - before;
         check("the sky map is kept while nothing changes", updates == 0, updates);
         command("kill @e[type=!player]");
     }
@@ -303,7 +303,7 @@ public final class VibrancyQa implements FabricClientGameTest {
 
         check("found an End flash", intensity >= 0.9f, intensity);
         both("end-flash");
-        check("End flash rendered", SkyLight.INSTANCE.isRendered(), "");
+        check("End flash rendered", SkyLight.isRendered(), "");
         VibrancySettings.hideEndFlash = false;
         context.waitTicks(4);
         picture("end-flash-both");
@@ -328,8 +328,8 @@ public final class VibrancyQa implements FabricClientGameTest {
             context.waitTicks(20);
             both("travel-" + i);
             int total = BlockLightRenderer.INSTANCE.getTotal();
-            check("only lights of loaded regions exist, " + i, total == RaytracedLight.Companion.getCount(), total + "/" + RaytracedLight.Companion.getCount());
-            checks.put("maps and lights, " + i, ShadowMap.Companion.getCount() + " maps, " + total + " lights");
+            check("only lights of loaded regions exist, " + i, total == RaytracedLight.getCount(), total + "/" + RaytracedLight.getCount());
+            checks.put("maps and lights, " + i, ShadowMap.getCount() + " maps, " + total + " lights");
         }
     }
 
@@ -341,8 +341,8 @@ public final class VibrancyQa implements FabricClientGameTest {
         game.getConnection().waitForChunksRender();
         context.waitTicks(20);
         picture("after-reload");
-        check("no lights left over from before the reload", BlockLightRenderer.INSTANCE.getTotal() == 1 && RaytracedLight.Companion.getCount() == 1,
-                BlockLightRenderer.INSTANCE.getTotal() + "/" + RaytracedLight.Companion.getCount());
+        check("no lights left over from before the reload", BlockLightRenderer.INSTANCE.getTotal() == 1 && RaytracedLight.getCount() == 1,
+                BlockLightRenderer.INSTANCE.getTotal() + "/" + RaytracedLight.getCount());
     }
 
     private void blockLightsAgain() {
@@ -450,7 +450,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         try {
             var matrix = SkyShadowMapProvider.class.getDeclaredField("drawnMatrix");
             matrix.setAccessible(true);
-            ((Matrix4f) matrix.get(SkyLight.INSTANCE.getShadows())).zero();
+            ((Matrix4f) matrix.get(SkyLight.getShadows())).zero();
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -730,7 +730,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         command("setblock 7 -60 10 redstone_torch");
         stand(0.5, -57.5, 1.5, 0, 25);
         both("subtle");
-        check("subtle sections rendered", SubtleLightStorage.INSTANCE.getRendered() > 0, SubtleLightStorage.INSTANCE.getRendered());
+        check("subtle sections rendered", SubtleLightStorage.getRendered() > 0, SubtleLightStorage.getRendered());
 
         clear();
         command("fill -8 -60 12 8 -55 12 white_concrete");
@@ -922,7 +922,7 @@ public final class VibrancyQa implements FabricClientGameTest {
     }
 
     private int skyUpdates() {
-        return context.computeOnClient(client -> ((SkyShadowMapProvider) SkyLight.INSTANCE.getShadows()).getUpdates());
+        return context.computeOnClient(client -> ((SkyShadowMapProvider) SkyLight.getShadows()).getUpdates());
     }
 
     private void frozenTime() {
@@ -951,7 +951,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         context.waitTicks(20);
         check("the light volume ends with the level", AmbientLight.INSTANCE.describe().equals("off"), AmbientLight.INSTANCE.describe());
         // the empty one and the one for missing materials
-        check("shadow maps end with the level", ShadowMap.Companion.getCount() <= 2, ShadowMap.Companion.getCount());
+        check("shadow maps end with the level", ShadowMap.getCount() <= 2, ShadowMap.getCount());
         check("no subtle lights are left", SubtleLightStorage.sections.isEmpty(), SubtleLightStorage.sections.size());
 
         for (int i = 0; i < 20 && level.get() != null; i++) {

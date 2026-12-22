@@ -143,7 +143,7 @@ object SurfaceShading {
 
         val horizon = camera.fogData.color
         val glow = sky.sunriseAndSunsetColor
-        val light = SkyLight.lightDirection
+        val light = SkyLight.getLightDirection()
         val buffer = uniforms ?: RenderSystem.getDevice().createBuffer(
             { "Surface shading" },
             GpuBuffer.USAGE_UNIFORM or GpuBuffer.USAGE_COPY_DST,

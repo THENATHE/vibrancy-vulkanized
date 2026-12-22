@@ -42,7 +42,7 @@ object EntityShadowMaps {
 
     /** [lights] is the ones about to be drawn, nearest first. */
     fun update(lights: List<RaytracedLight>, frame: LightFrame) {
-        ShadowMap.empty // has to exist before the render pass that binds it
+        ShadowMap.getEmpty() // has to exist before the render pass that binds it
         forgetLights()
         findLitEntries(lights)
 
@@ -175,9 +175,9 @@ object EntityShadowMaps {
     /** The same for all lights of a pass, which tell their [Row] with their other constants. */
     fun bind(pass: RenderPass) {
         val sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
-        val tint = tintMaps ?: ShadowMap.empty
+        val tint = tintMaps ?: ShadowMap.getEmpty()
 
-        pass.setUniform("u_EntityShadowTex", (solidMaps ?: ShadowMap.empty).depth, sampler)
+        pass.setUniform("u_EntityShadowTex", (solidMaps ?: ShadowMap.getEmpty()).depth, sampler)
         pass.setUniform("u_EntityTintTex", tint.color, sampler)
         pass.setUniform("u_EntityTintDepthTex", tint.depth, sampler)
     }

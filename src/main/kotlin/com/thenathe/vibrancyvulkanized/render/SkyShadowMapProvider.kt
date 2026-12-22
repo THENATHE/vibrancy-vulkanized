@@ -87,7 +87,7 @@ class SkyShadowMapProvider : SkyShadowProvider {
     override fun unavailableReason(): String? = null
 
     override fun update(skyMatrix: Matrix4fc, frame: LightFrame) {
-        ShadowMap.empty // has to exist before the render pass that binds it
+        ShadowMap.getEmpty() // has to exist before the render pass that binds it
 
         val newX = Math.floorDiv(frame.camera.intX, CENTER_STEP) * CENTER_STEP
         val newY = Math.floorDiv(frame.camera.intY, CENTER_STEP) * CENTER_STEP
@@ -136,7 +136,7 @@ class SkyShadowMapProvider : SkyShadowProvider {
         return true
     }
 
-    private fun loadedRegions(): Collection<RenderRegion> = Vibrancy.sectionManager?.regions?.loadedRegions ?: listOf()
+    private fun loadedRegions(): Collection<RenderRegion> = Vibrancy.getSectionManager()?.regions?.loadedRegions ?: listOf()
 
     private fun hasTerrainChanged(): Boolean {
         val regions = loadedRegions()
@@ -261,11 +261,11 @@ class SkyShadowMapProvider : SkyShadowProvider {
 
     override fun bind(pass: RenderPass): Int {
         val sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
-        val tint = translucent.takeIf { hasTranslucent } ?: ShadowMap.empty
-        val entityTint = dynamicTint.takeIf { hasDynamicTint } ?: ShadowMap.empty
+        val tint = translucent.takeIf { hasTranslucent } ?: ShadowMap.getEmpty()
+        val entityTint = dynamicTint.takeIf { hasDynamicTint } ?: ShadowMap.getEmpty()
 
         pass.setUniform("u_ShadowTex", solid!!.depth, sampler)
-        pass.setUniform("u_DynamicShadowTex", (dynamic.takeIf { hasDynamic } ?: ShadowMap.empty).depth, sampler)
+        pass.setUniform("u_DynamicShadowTex", (dynamic.takeIf { hasDynamic } ?: ShadowMap.getEmpty()).depth, sampler)
         pass.setUniform("u_DynamicTintTex", entityTint.color, sampler)
         pass.setUniform("u_DynamicTintDepthTex", entityTint.depth, sampler)
         pass.setUniform("u_TranslucentColorTex", tint.color, sampler)

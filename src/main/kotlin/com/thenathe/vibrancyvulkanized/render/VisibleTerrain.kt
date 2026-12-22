@@ -15,7 +15,7 @@ import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
  * set. [setUp] is called for each region that has any, before its first draw.
  */
 fun drawVisibleTerrain(pass: RenderPass, pipeline: RenderPipeline, translucent: Boolean, setUp: (RenderRegion) -> Unit) {
-    val sectionManager = Vibrancy.sectionManager ?: return
+    val sectionManager = Vibrancy.getSectionManager() ?: return
     val chunkRenderer = (sectionManager as RenderSectionManagerAccessor).`vibrancy$chunkRenderer`() as? DefaultChunkRendererAccessor ?: return
     val hasSortedIndices = translucent && (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$useTranslucencySorting`()
     val drawContext = chunkRenderer.`vibrancy$drawContext`()

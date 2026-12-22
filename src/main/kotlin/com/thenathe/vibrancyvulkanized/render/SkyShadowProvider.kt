@@ -23,4 +23,6 @@ interface SkyShadowProvider : AutoCloseable {
     val shadowMatrix: Matrix4fc
 
     fun bind(pass: RenderPass): Int
+
+    override fun close()
 }

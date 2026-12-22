@@ -33,8 +33,8 @@ object VanillaEntityShadows {
         val skyLevel = (state.lightCoords shr 20) and 0xF
         val isInSkyShadowRange = camera.distanceToSqr(state.x, state.y, state.z) < VibrancySettings.skyLightEntityShadowDistance * VibrancySettings.skyLightEntityShadowDistance
 
-        if (SkyLight.isRendered && isInSkyShadowRange && skyLevel > 0) {
-            val color = SkyLight.lightColor
+        if (SkyLight.isRendered() && isInSkyShadowRange && skyLevel > 0) {
+            val color = SkyLight.getLightColor()
             val strength = skyLevel / 4f * maxOf(color.x, color.y, color.z) * 10
 
             if (strength >= 1) {

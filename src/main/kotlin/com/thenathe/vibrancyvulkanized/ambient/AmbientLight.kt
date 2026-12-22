@@ -222,15 +222,15 @@ object AmbientLight {
     /** The last one that was used, unless it has changed enough to be seen. */
     private fun currentSun(): VoxelSun? {
         // an End flash is over before its light could be worked out
-        if (!SkyLight.isRendered || level?.dimensionType()?.hasEndFlashes() == true) {
+        if (!SkyLight.isRendered() || level?.dimensionType()?.hasEndFlashes() == true) {
             return null
         }
 
         val old = options?.sun
 
         val skyBrightness = Minecraft.getInstance().gameRenderer.gameRenderState().lightmapRenderState.skyFactor
-        val direction = SkyLight.lightDirection
-        val color = Vector3f(SkyLight.lightColor).mul(SUN_GAIN * skyBrightness)
+        val direction = SkyLight.getLightDirection()
+        val color = Vector3f(SkyLight.getLightColor()).mul(SUN_GAIN * skyBrightness)
 
         if (old != null) {
             val cosine = old.x * direction.x + old.y * direction.y + old.z * direction.z

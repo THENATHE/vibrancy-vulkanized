@@ -314,7 +314,7 @@ object BlockLightRenderer {
         stop()
         EntityShadowMaps.close()
         noMaterialMap.close()
-        ShadowMap.empty.close()
+        ShadowMap.getEmpty().close()
     }
 
     fun bindTerrainTextures(pass: RenderPass) {

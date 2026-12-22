@@ -65,7 +65,7 @@ class ShadowMapProvider : LightShadowProvider {
     override fun unavailableReason(): String? = null
 
     override fun update(lights: List<RaytracedLight>, visible: List<RaytracedLight>, frame: LightFrame) {
-        ShadowMap.empty // has to exist before the render pass that binds it
+        ShadowMap.getEmpty() // has to exist before the render pass that binds it
         updatedMaps = 0
 
         val kept = minOf(lights.size, VibrancySettings.maxRaytracedLights * 2)
@@ -238,7 +238,7 @@ class ShadowMapProvider : LightShadowProvider {
 
     override fun bind(pass: RenderPass, light: RaytracedLight): Int {
         val sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
-        pass.setUniform("u_TranslucentColorTex", (getTranslucentMap(light) ?: ShadowMap.empty).color, sampler)
+        pass.setUniform("u_TranslucentColorTex", (getTranslucentMap(light) ?: ShadowMap.getEmpty()).color, sampler)
         return bindDepths(pass, light)
     }
 
@@ -247,8 +247,8 @@ class ShadowMapProvider : LightShadowProvider {
         val translucent = getTranslucentMap(light)
         val sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
 
-        pass.setUniform("u_ShadowTex", (getSolidMap(light) ?: ShadowMap.empty).depth, sampler)
-        pass.setUniform("u_TranslucentDepthTex", (translucent ?: ShadowMap.empty).depth, sampler)
+        pass.setUniform("u_ShadowTex", (getSolidMap(light) ?: ShadowMap.getEmpty()).depth, sampler)
+        pass.setUniform("u_TranslucentDepthTex", (translucent ?: ShadowMap.getEmpty()).depth, sampler)
 
         return if (translucent != null) FLAG_TRANSLUCENT else 0
     }
