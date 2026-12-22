@@ -57,7 +57,7 @@ final class AccelerationStructures {
         private Structure structure;
         private final DeviceMemory.Buffer shading;
         private long compactedSize;
-        private boolean compacted;
+        private boolean isFinalSize;
         private boolean released;
 
         private Section(SectionMesh mesh, Structure structure, DeviceMemory.Buffer shading) {
@@ -75,8 +75,9 @@ final class AccelerationStructures {
             return shading.size;
         }
 
-        boolean compacted() {
-            return compacted;
+        /** Whether compaction is over for this one, also when it would have saved nothing. */
+        boolean isFinalSize() {
+            return isFinalSize;
         }
 
         void release() {
@@ -358,6 +359,7 @@ final class AccelerationStructures {
         boolean moved = false;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             for (Section section : readyToCompact) {
+                section.isFinalSize = true;
                 if (section.released || section.compactedSize <= 0 || section.compactedSize >= section.structure.buffer.size) {
                     continue;
                 }
@@ -367,7 +369,6 @@ final class AccelerationStructures {
                         .mode(KHRAccelerationStructure.VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR));
                 section.structure.release();
                 section.structure = small;
-                section.compacted = true;
                 moved = true;
             }
             readyToCompact.clear();

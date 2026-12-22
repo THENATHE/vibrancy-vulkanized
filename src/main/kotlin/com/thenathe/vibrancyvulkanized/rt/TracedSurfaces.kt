@@ -24,7 +24,8 @@ internal data class LightSources(val sun: VoxelSun?, val lampBrightness: Float, 
  * Sections go through the stages from [LIGHT] to [DONE]. Each one only needs what sections next to it did in the stages
  * before, and waits for that. So the result is the same whatever comes first, and there are no seams between sections.
  *
- * The number of rays per second is fixed. A larger scene or more changes take longer, but never cost more per frame.
+ * [RayPace] limits the time that rays take in a frame. A larger scene or more changes take longer, but never cost more per
+ * frame.
  */
 internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable {
     companion object {
@@ -39,10 +40,6 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
         private const val TABLE_BYTES = TABLE_WIDTH * TABLE_WIDTH * TABLE_HEIGHT * TABLE_ENTRY_BYTES
         /** A number of blocks after which places repeat along every axis. */
         const val TABLE_PERIOD = TABLE_WIDTH * TABLE_HEIGHT / 4 * 16
-
-        private const val RAYS_PER_SECOND = 100_000_000f
-        private const val MAX_RAYS_PER_FRAME = 2_500_000f
-        private const val MIN_RAYS_PER_FRAME = 100_000f
 
         /** Surfaces of new blocks that are done at once, no matter how many rays there are left. */
         private const val MAX_FRESH_PER_FRAME = 192
@@ -108,6 +105,9 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
         var strength = 0f
         /** Whether everything is there that rays from this section could hit. Without it light would shine through walls. */
         var isReady = false
+        /** Only sections close enough to be lit have pages. */
+        var hasPages = false
+        var isUploadDue = false
         /** Whether some sections next to it were too far away to be lit when this one was. */
         var isAtBorder = false
         var isSkyDue = false
@@ -156,7 +156,10 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
             return
         }
 
-        passOnPages(section, data)
+        if (section.hasPages) {
+            passOnPages(section, data)
+        }
+
         section.data = data
         section.buffer?.release()
         section.buffer = memory.deviceLocal(data.bytes(), DeviceMemory.STORAGE or DeviceCopies.TARGET)
@@ -175,7 +178,7 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
 
     fun remove(key: Long) {
         val section = sections.remove(key) ?: return
-        section.data.surfaces.forEach(::freePage)
+        takePages(section)
         section.buffer?.release()
         section.buffer = null
         isTableDirty = true
@@ -204,6 +207,24 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
         while (next < old.size) {
             freePage(old[next++])
         }
+    }
+
+    private fun givePages(section: Section) {
+        section.hasPages = true
+        section.isUploadDue = true
+        section.data.surfaces.forEach { if (!freePages.isEmpty) it.page = freePages.popInt() }
+        restart(section, LIGHT, null, false)
+    }
+
+    private fun takePages(section: Section) {
+        fresh.removeIf { it.first === section }
+        section.data.surfaces.forEach(::freePage)
+        section.hasPages = false
+        section.isUploadDue = true
+        section.isShown = false
+        section.strength = 0f
+        section.stage = LIGHT
+        isTableDirty = true
     }
 
     private fun freePage(surface: SectionSurfaces.Surface) {
@@ -310,7 +331,7 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
             }
         }
 
-        return isTableDirty || sections.values.any { it.isSkyDue }
+        return isTableDirty || sections.values.any { it.isSkyDue || it.isUploadDue }
     }
 
     private var frameSeconds = 0f
@@ -321,8 +342,15 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
             section.isSkyDue = false
 
             if (SurfaceCollector.readSky(level, section.pos.origin(), section.data)) {
-                upload(commands, section)
+                section.isUploadDue = true
                 relight(listOf(section), null, false)
+            }
+        }
+
+        for (section in sections.values) {
+            if (section.isUploadDue) {
+                section.isUploadDue = false
+                upload(commands, section)
             }
         }
 
@@ -332,6 +360,11 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
                 MemoryUtil.memSet(target, 0, TABLE_BYTES.toLong())
 
                 for (section in sections.values) {
+                    // some are kept for a while after the camera has left, and could have the same place as others
+                    if (lastCamera?.let { isInRange(section.pos, it, 1) } != true) {
+                        continue
+                    }
+
                     val entry = target + tableIndex(section.pos.x, section.pos.y, section.pos.z).toLong() * TABLE_ENTRY_BYTES
                     MemoryUtil.memPutLong(entry, section.buffer?.address ?: 0L)
                     MemoryUtil.memPutFloat(entry + 8, section.strength)
@@ -344,11 +377,11 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
     fun schedule(terrain: TracedTerrain, camera: BlockPos, sources: LightSources, isVisible: (Long) -> Boolean, tracer: SurfaceTracer) {
         follow(sources)
 
-        val budget = (RAYS_PER_SECOND * frameSeconds).coerceIn(MIN_RAYS_PER_FRAME, MAX_RAYS_PER_FRAME).toInt()
         val cameraSection = SectionPos.of(camera)
         updateReadiness(terrain, cameraSection)
         var rays = scheduleFresh(tracer)
         val waiting = sections.values.filter { it.isReady && !it.isDone }.toMutableList()
+        val budget = tracer.pace.rays(frameSeconds, waiting.any { it.change != null })
         var hasAdvanced = true
 
         // one stage after the other as long as there are rays left. The tracer draws them in that order, too
@@ -385,14 +418,18 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
         relight(sections.values.filter { !isOnlySun || it.data.hasSky }, null, isOnlySun && isSlowChange(old.sun, sources.sun))
     }
 
-    private fun isInRange(pos: SectionPos, camera: SectionPos) =
-        abs(pos.x - camera.x) <= RADIUS && abs(pos.y - camera.y) <= RADIUS_Y && abs(pos.z - camera.z) <= RADIUS
+    private fun isInRange(pos: SectionPos, camera: SectionPos, margin: Int = 0) =
+        abs(pos.x - camera.x) <= RADIUS + margin && abs(pos.y - camera.y) <= RADIUS_Y + margin && abs(pos.z - camera.z) <= RADIUS + margin
 
     private fun updateReadiness(terrain: TracedTerrain, camera: SectionPos) {
         if (terrain.buildVersion != lastBuildVersion || camera != lastCamera) {
             lastBuildVersion = terrain.buildVersion
             lastCamera = camera
+            isTableDirty = true
             sections.values.forEach { it.isReady = isInRange(it.pos, camera) && areSurroundingsBuilt(terrain, it.pos) }
+
+            sections.values.filter { it.hasPages && !isInRange(it.pos, camera, 1) }.forEach(::takePages)
+            sections.values.filter { it.isReady && !it.hasPages }.sortedBy { distance(it.pos, camera) }.forEach(::givePages)
 
             // those that were at the border and aren't any more
             sections.values.filter { it.isAtBorder && it.isReady && !hasBorder(it) }.forEach { restart(it, BOUNCE, null, true) }
@@ -420,7 +457,7 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
 
     private fun canAdvance(section: Section): Boolean {
         val required = requiredStage(section.stage)
-        return neighbors(section).all { it.stage >= required || !it.isReady }
+        return !section.isUploadDue && neighbors(section).all { it.stage >= required || !it.isReady }
     }
 
     /** What changed comes first, then what is on screen, each from near to far. */
@@ -467,8 +504,8 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
                 rays += tracer.gather(section.pos, surface, 0)
                 tracer.filter(section.pos, surface, 1f)
                 done++
-            } else {
-                tracer.empty(section.pos, section.data.surfaces[index], section.isShown)
+            } else if (section.isShown) {
+                tracer.empty(section.pos, section.data.surfaces[index])
             }
         }
 
@@ -521,7 +558,7 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
     val isSettled: Boolean
         get() = fresh.isEmpty() && sections.values.none { it.isReady && (!it.isDone || it.isSkyDue || it.strength < 1f) }
 
-    fun describe() = "surfaces=${SurfaceTracer.PAGES - freePages.size}/${SurfaceTracer.PAGES} sections=${sections.values.count { it.isShown }}/${sections.size} " +
+    fun describe() = "surfaces=${SurfaceTracer.PAGES - freePages.size}/${SurfaceTracer.PAGES} sections=${sections.values.count { it.isShown }}/${sections.size} unfinished=${sections.values.count { it.isReady && !it.isDone }} " +
         "rays=$raysLastFrame traced=${raysTraced / 1_000_000}M tables=${sections.values.sumOf { it.buffer?.size ?: 0L } / 1024} KB"
 
     override fun close() {

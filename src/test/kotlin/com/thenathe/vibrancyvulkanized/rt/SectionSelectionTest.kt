@@ -50,4 +50,17 @@ class SectionSelectionTest {
         assertEquals(0, SectionSelection.choose(lights, 1).lights)
         assertEquals(0, SectionSelection.choose(listOf(), 5).lights)
     }
+
+    @Test
+    fun `what is around the camera is chosen without any light`() {
+        val around = SectionSelection.around(SectionPos.of(2, -4, 0), 2, 1, height)
+
+        // one layer is below the world
+        assertEquals(5 * 5 * 2, around.size)
+        assertTrue(SectionPos.asLong(0, -3, -2) in around.toSet())
+
+        val chosen = SectionSelection.choose(listOf(longArrayOf(around[0]), longArrayOf(1)), 0, around)
+        assertEquals(1, chosen.lights)
+        assertEquals(around.toSet(), chosen.sections.toSet())
+    }
 }

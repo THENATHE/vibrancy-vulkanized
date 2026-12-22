@@ -50,13 +50,14 @@ internal object SectionSelection {
 
     /**
      * Takes lights in the order given for as long as all of their sections fit into [limit]. Stops at the first that
-     * doesn't fit, so that the outcome doesn't jump around as the camera moves. [always] are chosen no matter what.
+     * doesn't fit, so that the outcome doesn't jump around as the camera moves. [always] are chosen no matter what and don't
+     * count.
      */
     fun choose(reachedByLight: List<LongArray>, limit: Int, always: LongArray = LongArray(0)): Selection {
         val sections = LongOpenHashSet(always)
 
         reachedByLight.forEachIndexed { index, reached ->
-            if (sections.size + reached.count { !sections.contains(it) } > limit) {
+            if (sections.size - always.size + reached.count { !sections.contains(it) } > limit) {
                 return Selection(index, sections)
             }
 

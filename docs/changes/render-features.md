@@ -21,7 +21,7 @@ Kotlin paths starting with `render/` are in `src/main/kotlin/com/thenathe/vibran
 | Flicker of subtle lights | `BlockLightType.kt`, `render/SubtleLightAtlas.kt`, `subtle_light/` | `flicker` in a subtle light's file, 0 to 1. Kept in the alpha channel of the light grid. Redstone torches and candles have it |
 | Fade at the light limit | `render/LightLimit.kt` | With more lights than `maxRaytracedLights`, the last tenth gets darker with rank, and changes take half a second. Nothing changes below the limit |
 | Hiding the game's round entity shadows | `render/VanillaEntityShadows.kt` | Only under entities that a light gives a real shadow, and in step with how strong that light is there. In the dark they stay |
-| Smooth vanilla light | `render/VanillaLight.kt`, `render/SmoothedLight.kt`, `light/` mixins | See below |
+| Smooth vanilla light | `ambient/` | Replaced since, see below |
 
 ### Settings
 
@@ -34,19 +34,11 @@ Kotlin paths starting with `render/` are in `src/main/kotlin/com/thenathe/vibran
 | `translucentLightEnabled` | `general.translucentLight` | Boolean | `true` |
 | `vanillaLight` | `appearance.vanillaLight` | `VanillaLightMode` (`UNCHANGED`, `SMOOTH`) | `UNCHANGED` |
 
-All of them can be changed at any time. A change of `vanillaLight`, or of `enabled` while it is `SMOOTH`, builds the terrain again.
+All of them can be changed at any time, and none of them builds the terrain again.
 
 ### Smooth vanilla light
 
-Sodium stores the game's light in the vertices of terrain. In smooth mode that value is replaced while a section is built: every block's light is averaged with that of the blocks around it, leaving out solid ones and those that light can't get to from there, and vertices blend between these averages. The streaks and the bright spot around lamps turn into even falloffs.
-
-- Only the vertices change. Light levels, spawning, crops and everything else that asks the game for light see the same as always.
-- There is no cost per frame and no memory on the graphics card. Sections take somewhat longer to build, on Sodium's builder threads.
-- Ambient occlusion is untouched.
-- In `UNCHANGED`, or with the mod switched off, the mixins return before doing anything.
-- Entities, particles and block entities keep the light level of the block they are in.
-
-A light volume read per pixel was the alternative. Blending between blocks per pixel gives what the game's smooth lighting already does per vertex, so it would need the same averaging on top, plus textures for thousands of sections and a changed terrain shader.
+The first version of "Smooth", which averaged the light in the vertices of terrain, was made here and is gone. It hardly looked different and had to build all terrain again. The one the mod has now works per pixel, comes from a light volume around the camera and also reaches entities, block entities and particles. It is described in [ambient-light.md](ambient-light.md).
 
 ## Changed
 
@@ -87,18 +79,18 @@ The rule is applied to the water sprites of the transmission atlas when it is bu
 - Light on water and glass reuses the draws Sodium already made for the frame (sky light), or lists that are only rebuilt with the geometry (block lights). Lights without translucent terrain around them skip the second pass.
 - Points that are entirely in fog leave the block and sky light shaders before any texture or shadow map is read.
 - The flicker of subtle lights is computed per vertex.
-- The water rule and smooth vanilla light cost nothing per frame.
+- The water rule costs nothing per frame.
 
 ## Tests
 
-Unit tests: `WaterTransmissionTest`, `LightLimitTest`, `SubtleLightFalloffTest`, `EntityMaterialsTest`, `SmoothedLightTest`. Client scenarios in `VibrancyQa.java`: `surfaces`, `details`, `vanilla-light`, and a second scene in `bench`.
+Unit tests: `WaterTransmissionTest`, `LightLimitTest`, `SubtleLightFalloffTest`, `EntityMaterialsTest`. Client scenarios in `VibrancyQa.java`: `surfaces`, `details`, `vanilla-light`, and a second scene in `bench`.
 
 Results on Linux with an AMD Radeon RX 9070 XT, 854x480, Mesa 26.3.2 (RADV and radeonsi):
 
 | Scenario | Vulkan | OpenGL |
 |---|---|---|
 | `surfaces`, `details` | Passed, pictures looked at | Passed, pictures looked at, same as Vulkan |
-| `vanilla-light` | Passed. "Leave it alone" and the mod switched off: 0 different pixels at night, before and after switching. Smooth differs by at most 16 of 255 | The same, also 0 different pixels |
+| `vanilla-light` | Passed. "Leave it alone" and the mod switched off: 0 different pixels at night, before and after switching. That was the first version of Smooth, whose results are in `ambient-light.md` now | The same, also 0 different pixels |
 | `all` (the scenarios of the port) | Passed, 14 checks | Passed, 14 checks |
 
 The comparison in `vanilla-light` has terrain only. `master-off`, added when this was merged, also has entities: see below.
@@ -120,7 +112,7 @@ Frame times on Vulkan, three rounds in one session with other programs running:
 | Lights | 0.70 to 0.74 ms | 1.30 to 1.64 ms | |
 | Water and animals | 0.76 to 0.82 ms | 2.00 to 2.54 ms | No light on water 1.92 to 3.18 ms, no sky light on entities 2.21 to 2.30 ms |
 
-The port measured 0.73 and 1.18 ms for the first scene in another session, so the features probably cost a little there. The cost of a single feature is below the noise of this run. Smooth vanilla light's effect on section building was not timed.
+The port measured 0.73 and 1.18 ms for the first scene in another session, so the features probably cost a little there. The cost of a single feature is below the noise of this run.
 
 The two log errors about the missing sprites `block/chain` and `block/copper` seen here are gone since the settings work renamed those textures.
 
@@ -132,6 +124,5 @@ The two log errors about the missing sprites `block/chain` and `block/copper` se
 | Improved transparency | Light goes on top of the finished picture, so it also shows on water behind clouds or rain. Depth of translucent surfaces is written, as it always is without improved transparency |
 | Several translucent surfaces behind each other | Only the nearest is lit |
 | Subtle lights | They can shine around a corner where two solid blocks touch only by an edge |
-| Smooth vanilla light | Mixins into Sodium's three light pipelines and its light cache |
 | Metal armour | The red channel is a guess at what shines. It is low on diamond |
 | Other mods | One that draws translucent terrain without Sodium's vertex data gets no light on it |

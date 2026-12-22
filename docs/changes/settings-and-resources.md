@@ -16,7 +16,8 @@ Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "
 - **Config screen**: five pages made from the game's own widgets, with a tooltip and a reset button per setting, Reset All, Cancel and Done. Nothing changes until Done. Everything but the tooltips of greyed settings works with the keyboard. No config library is used. Files: `config/screen/VibrancyConfigScreen.kt`, `config/screen/SettingsList.kt`.
 - **Ways to open it**: a key, F7 by default, and [Mod Menu](https://github.com/TerraformersMC/ModMenu) if it is installed. Mod Menu is optional. Files: `config/VibrancyConfig.kt`, `config/ModMenuIntegration.kt`.
 - **Lower defaults for slow devices**: chosen once at start from the features and limits the device reports, never from its name or the operating system. Files: `config/DeviceTier.kt`.
-- **Vanilla Light**: "Leave It Alone" (default) or "Smooth". The choice is stored in `VibrancySettings.vanillaLight`. `render/VanillaLight.kt` looks at it and at the master switch every tick and has the terrain built again when needed, so the setting itself names no reload. See `render-features.md`.
+- **Vanilla Light**: "Leave It Alone" (default) or "Smooth". The choice is stored in `VibrancySettings.vanillaLight`. `ambient/AmbientLight.kt` looks at it and at the master switch every frame, so it shows at once and names no reload. See `ambient-light.md`.
+- **Global Illumination**: "Off" (default), "On" or "Ray Traced", with a strength from 25% to 200%. All three can always be chosen. Where rays can't be used the last one reads "Ray Traced (Unavailable)", looks like "On", and its tooltip gives the reason. If no ray tracing was on when the game started, the tooltip asks for a restart. Files: `ambient/TracedIllumination.kt`. See `ambient-light.md`.
 - **Hardware Ray Tracing**: off by default, greyed out with the reason in its tooltip when it cannot be used. Turning it on needs a restart if the game was started with it off, which the tooltip says. Files: `config/HardwareRayTracing.kt`. The rendering belongs to `hardware-ray-tracing.md`.
 - **Unavailable switches**: a switch that cannot be used says "Unavailable" instead of on or off. Its tooltip gives the reason and the player's own choice, which stays in the file and counts again once it can be used. Before, a saved "on" looked as if ray tracing were running on OpenGL. Files: `config/screen/SettingsList.kt`.
 - **Entity Shadow Method**: reserved. Shown greyed out and fixed to shadow maps, so that ray traced entity shadows can be added later without a new option.
@@ -39,6 +40,7 @@ Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "
 | `appearance.vanillaLight` | leave it alone | |
 | `appearance.removeFaceShading` | on | |
 | `appearance.hideEndFlash` | on | |
+| `globalIllumination.mode`, `.strength` | off, 100% | |
 | `blockLights.raytraced.enabled`, `.brightness` | on, 100% | |
 | `blockLights.raytraced.maxRendered` | 400 | 200 |
 | `blockLights.raytraced.updatesPerFrame` | 8 | 4 |

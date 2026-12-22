@@ -93,6 +93,7 @@ internal class TracedTerrain(
     private var lastVersion = 0L
     private var sceneChanged = true
     private var hasSkipped = false
+    private var sectionLimit = MAX_SECTIONS
     /** Changes whenever [isBuilt] does. */
     var buildVersion = 0L
         private set
@@ -125,6 +126,7 @@ internal class TracedTerrain(
         val around = center?.let { SectionSelection.around(it, TracedSurfaces.RADIUS + 1, TracedSurfaces.RADIUS_Y + 1, sectionsY) } ?: LongArray(0)
         val selection = SectionSelection.choose(nearest.map { traced.getValue(it).sections }, MAX_SECTIONS, around)
         this.center = center
+        sectionLimit = MAX_SECTIONS + around.size
         tracedLights = traced
         lights = nearest
         chosen = selection.lights
@@ -188,7 +190,7 @@ internal class TracedTerrain(
     }
 
     private fun dropUnused() {
-        val isFull = entries.size > MAX_SECTIONS
+        val isFull = entries.size > sectionLimit
 
         entries.values.removeIf { entry ->
             when {
@@ -341,7 +343,7 @@ internal class TracedTerrain(
     val isSettled: Boolean
         get() = waiting == 0 && !sceneChanged && !structures.hasCompactionWaiting() &&
             entries.values.none { it.isWanted && it.isDirty && hasNeighbours(it.key) } &&
-            entries.values.all { it.section?.compacted() != false }
+            entries.values.all { it.section?.isFinalSize != false }
 
     fun describe(): String {
         val sections = entries.values.mapNotNull { it.section }

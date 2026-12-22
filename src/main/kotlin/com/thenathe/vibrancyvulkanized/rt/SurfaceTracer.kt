@@ -53,9 +53,10 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         private const val SINGLE_WIDTH = 512
         private const val SINGLE_HEIGHT = (PAGES + SINGLE_WIDTH - 1) / SINGLE_WIDTH
 
-        private const val RAYS_PER_TEXEL = 64
+        // Few at a time, as those of one pixel are sent one after the other. Many pixels at once are what graphics cards are good at
+        private const val RAYS_PER_TEXEL = 16
         const val GATHER_RAYS = PAGE_SIZE * PAGE_SIZE * RAYS_PER_TEXEL
-        private const val RAYS_PER_BOUNCE_TEXEL = 16
+        private const val RAYS_PER_BOUNCE_TEXEL = 2
         private const val BOUNCE_RAYS = PAGE_SIZE * PAGE_SIZE * RAYS_PER_BOUNCE_TEXEL
         private const val SUN_RAYS = 16
         private const val LAMP_RAYS = 4
@@ -230,6 +231,10 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
     private val entitySides = Jobs()
     private val lampData = FloatArrayList()
 
+    val pace = RayPace()
+    private val timer = RayTimer(pace)
+    private var rays = 0
+
     private val targets
         get() = listOf(gathered, direct, albedo, filtered, entities) + radiance
 
@@ -268,6 +273,11 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         return first shl 8 or lamps.size
     }
 
+    private fun count(rays: Int): Int {
+        this.rays += rays
+        return rays
+    }
+
     /** Asks for the light that lamps and the sun shine on a surface. Returns the number of rays. */
     fun light(section: SectionPos, surface: SectionSurfaces.Surface, index: Int, surfaces: Long, lamps: Int): Int {
         if (surface.page == SectionSurfaces.NO_PAGE) {
@@ -275,7 +285,7 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         }
 
         lit.add(section, surface, 0, index, surfaces, lamps, 1f, SUN_RAYS)
-        return (lamps and 0xFF) * LAMP_RAYS + if (surface.sky > 0) SUN_RAYS else 0
+        return count((lamps and 0xFF) * LAMP_RAYS + if (surface.sky > 0) SUN_RAYS else 0)
     }
 
     /** Asks for the light that a surface sends out if the light of others gets to it a [bounce]-th time, from 0. */
@@ -285,7 +295,7 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         }
 
         bounced[bounce].add(section, surface, 0, 0, 0L, 0, 1f, RAYS_PER_BOUNCE_TEXEL)
-        return BOUNCE_RAYS
+        return count(BOUNCE_RAYS)
     }
 
     /** Asks for the light that a surface gets from others. In the end all rounds count the same. */
@@ -295,7 +305,7 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         }
 
         (if (round == 0) gatheredFirst else gatheredMore).add(section, surface, round, 0, 0L, 0, 1f / (round + 1), RAYS_PER_TEXEL)
-        return GATHER_RAYS
+        return count(GATHER_RAYS)
     }
 
     /** Asks for a page to be drawn from now on the way it is, or a mixture of that and how it was drawn before. */
@@ -305,15 +315,12 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         }
     }
 
-    /** Removes the light that a page has from another surface, so that rays don't find it. If [isShown] it isn't drawn either. */
-    fun empty(section: SectionPos, surface: SectionSurfaces.Surface, isShown: Boolean) {
+    /** Removes the light that a page has from another surface, so that it is neither drawn nor found by rays. */
+    fun empty(section: SectionPos, surface: SectionSurfaces.Surface) {
         if (surface.page != SectionSurfaces.NO_PAGE) {
             lit.add(section, surface, 0, 0, 0L, 0, 1f, 0)
             bounced.forEach { it.add(section, surface, 0, 0, 0L, 0, 1f, 0) }
-
-            if (isShown) {
-                replaced.add(section, surface, 0, 0, 0L, 0, 1f, 0)
-            }
+            replaced.add(section, surface, 0, 0, 0L, 0, 1f, 0)
         }
     }
 
@@ -382,6 +389,8 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
             pass.draw(jobs.count * 6, 1, 0, 0)
         }
 
+        timer.start()
+
         if (lit.count > 0) {
             pass("Light on surfaces", lightLayout, direct, albedo) { pass ->
                 @Suppress("DEPRECATION")
@@ -429,6 +438,8 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
             }
         }
 
+        timer.stop(rays)
+        rays = 0
         jobBuffer.release()
         lampBuffer.release()
         jobs.forEach { it.data.clear() }
@@ -450,6 +461,7 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
     }
 
     override fun close() {
+        timer.close()
         targets.forEach { it.close() }
     }
 }
