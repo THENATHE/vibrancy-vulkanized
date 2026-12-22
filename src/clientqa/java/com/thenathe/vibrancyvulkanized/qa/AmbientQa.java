@@ -1,11 +1,13 @@
 package com.thenathe.vibrancyvulkanized.qa;
 
 import com.google.gson.GsonBuilder;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.thenathe.vibrancyvulkanized.GlobalIllumination;
 import com.thenathe.vibrancyvulkanized.VanillaLightMode;
 import com.thenathe.vibrancyvulkanized.VibrancySettings;
 import com.thenathe.vibrancyvulkanized.ambient.AmbientLight;
+import com.thenathe.vibrancyvulkanized.config.screen.VibrancyConfigScreen;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -93,6 +95,7 @@ public final class AmbientQa implements FabricClientGameTest {
                     changes();
                     entities();
                     glassAndWater();
+                    description();
                 }
             }
 
@@ -226,6 +229,10 @@ public final class AmbientQa implements FabricClientGameTest {
     private void aroundCorner() {
         corridor();
         bouncePictures("corner");
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.ON);
+        byte[] on = still("corner-on-again");
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.RAY_TRACED);
+        check("Ray Traced falls back to On", Arrays.equals(on, still("corner-ray-traced")), "pictures differ");
         torchRoom();
         bouncePictures("room-bounce");
         cave();
@@ -343,6 +350,20 @@ public final class AmbientQa implements FabricClientGameTest {
         }
 
         context.runOnClient(client -> client.options.improvedTransparency().set(false));
+    }
+
+    /** What the settings screen says about global illumination. */
+    private void description() {
+        set(VanillaLightMode.SMOOTH, GlobalIllumination.RAY_TRACED);
+        context.getInput().pressKey(InputConstants.KEY_F7);
+        context.waitForScreen(VibrancyConfigScreen.class);
+        double middle = context.computeOnClient(client -> client.getWindow().getScreenWidth() / 2.0);
+        double bottom = context.computeOnClient(client -> client.getWindow().getScreenHeight() - 147.0);
+        context.getInput().setCursorPos(middle, bottom);
+        context.getInput().scroll(-50);
+        context.waitTicks(20);
+        context.takeScreenshot("settings");
+        context.setScreen(() -> null);
     }
 
     private void terrain() {
@@ -463,6 +484,8 @@ public final class AmbientQa implements FabricClientGameTest {
         game.getConnection().waitForChunksRender();
         // flames never look the same twice
         command("tick freeze");
+        context.waitTicks(5);
+        context.runOnClient(client -> client.particleEngine.clearParticles());
     }
 
     private boolean isSettled() {

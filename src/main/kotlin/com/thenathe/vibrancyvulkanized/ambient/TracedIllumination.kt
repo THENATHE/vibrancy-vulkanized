@@ -14,7 +14,8 @@ object TracedIllumination {
 
     /** For the player: why it looks like "On". */
     fun notice(): Component {
-        val reason = RayTracing.unavailableReason()
+        // a restart would not help, so there is no point in asking for one
+        val reason = RayTracing.unavailableReason().takeUnless { RayTracing.needsRestart }
 
         return if (reason == null) {
             Component.translatable("config.vibrancy.globalIllumination.mode.not_yet")

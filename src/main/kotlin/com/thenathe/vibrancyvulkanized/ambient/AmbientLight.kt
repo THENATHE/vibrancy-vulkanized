@@ -52,6 +52,8 @@ object AmbientLight {
     private const val SUN_GAIN = 8f
 
     private const val SNAPSHOT_NANOSECONDS = 700_000L
+    /** How often chunks that haven't arrived yet are looked for. */
+    private const val SEARCH_NANOSECONDS = 50_000_000L
     private const val UPLOADS_PER_FRAME = 24
     private const val MAX_BROUGHT_BACK = 128
     private const val FADE_IN_SECONDS = 0.3f
@@ -381,8 +383,9 @@ object AmbientLight {
         }
 
         if (nextMissing >= missing.size && (hasSkipped || missing.any { !it.isKnown })) {
-            if (level.gameTime != lastSearch) {
-                lastSearch = level.gameTime
+            // not by the game's time, which can be stopped
+            if (System.nanoTime() - lastSearch > SEARCH_NANOSECONDS) {
+                lastSearch = System.nanoTime()
                 findMissing()
             }
         }
