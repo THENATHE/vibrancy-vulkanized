@@ -93,6 +93,11 @@ object SubtleLightStorage {
         }
     }
 
+    /** Forgets what was on screen, which would keep the level that was left in memory. */
+    fun stop() {
+        visible = listOf()
+    }
+
     fun prepare(frame: LightFrame) {
         updated = 0
         visible = sections.values.filter { it.isVisible(frame.viewport) }

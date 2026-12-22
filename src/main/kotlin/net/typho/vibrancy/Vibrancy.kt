@@ -15,6 +15,7 @@ import com.thenathe.vibrancyvulkanized.config.VibrancyConfig
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.EntityMaterials
+import com.thenathe.vibrancyvulkanized.render.EntityShadowMaps
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.QuadIndices
 import com.thenathe.vibrancyvulkanized.render.SpriteScaling
@@ -249,14 +250,23 @@ object Vibrancy : ClientModInitializer {
         }
     }
 
+    /** Lets go of all that is worked out from the level again once it is needed. Does nothing if it already has. */
+    private fun stop() {
+        AmbientLight.stop()
+        BlockLightRenderer.stop()
+        EntityShadowMaps.close()
+        SubtleLightStorage.stop()
+        SkyLight.stop()
+        SurfaceShading.close()
+    }
+
     /** Everything that needs render passes of its own. */
     private fun prepare(state: LevelRenderState) {
         frame = null
         val sectionManager = sectionManager
 
         if (!VibrancySettings.enabled || sectionManager == null) {
-            AmbientLight.stop()
-            SurfaceShading.close()
+            stop()
             return
         }
 
@@ -382,6 +392,11 @@ object Vibrancy : ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register {
             VibrancyDebugInfo.handleInput()
+
+            // no frames are prepared in the menu, and the level that was left can't be freed as long as something holds it
+            if (it.level == null) {
+                stop()
+            }
         }
 
         ClientLifecycleEvents.CLIENT_STOPPING.register {

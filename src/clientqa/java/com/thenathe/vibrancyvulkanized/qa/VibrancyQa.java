@@ -33,6 +33,7 @@ import net.typho.vibrancy.util.ShadowMap;
 import org.joml.Matrix4f;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -106,6 +107,10 @@ public final class VibrancyQa implements FabricClientGameTest {
                 vanillaLight();
             } else if (scenario.equals("master-off")) {
                 masterOff();
+            } else if (scenario.equals("lifetime")) {
+                partsOfTheVolume();
+                frozenTime();
+                leaveLevel();
             } else {
                 blockLights();
                 tint();
@@ -871,6 +876,90 @@ public final class VibrancyQa implements FabricClientGameTest {
 
         context.runOnClient(client -> VibrancySettings.enabled = true);
         command("tick unfreeze");
+    }
+
+    /** Smooth light and global illumination share a volume, turning one off has to leave the other as it is. */
+    private void partsOfTheVolume() throws IOException {
+        clear();
+        steadyBlockLight = true;
+        command("time set midnight");
+        command("fill -8 -60 12 8 -55 12 orange_concrete");
+        command("setblock 0 -60 8 glowstone");
+        stand(0.5, -57.5, -1.5, 0, 22);
+        command("tick freeze");
+        context.runOnClient(client -> {
+            client.options.vignette().set(false);
+            VibrancySettings.flickerStrength = 0;
+            VibrancySettings.vanillaLight = VanillaLightMode.SMOOTH;
+        });
+        byte[] smooth = still("volume-smooth");
+        context.runOnClient(client -> VibrancySettings.globalIllumination = GlobalIllumination.ON);
+        still("volume-both");
+        context.runOnClient(client -> VibrancySettings.globalIllumination = GlobalIllumination.OFF);
+        int withoutBounce = AmbientQa.largestDifference(smooth, still("volume-smooth-again"));
+        check("smooth light stays when global illumination is turned off", withoutBounce <= 1, withoutBounce);
+        context.runOnClient(client -> {
+            VibrancySettings.vanillaLight = VanillaLightMode.UNCHANGED;
+            VibrancySettings.globalIllumination = GlobalIllumination.ON;
+        });
+        byte[] bounced = still("volume-bounce");
+        context.runOnClient(client -> VibrancySettings.vanillaLight = VanillaLightMode.SMOOTH);
+        still("volume-both-again");
+        context.runOnClient(client -> VibrancySettings.vanillaLight = VanillaLightMode.UNCHANGED);
+        int withoutSmooth = AmbientQa.largestDifference(bounced, still("volume-bounce-again"));
+        check("bounced light stays when smooth light is turned off", withoutSmooth <= 1, withoutSmooth);
+        command("tick unfreeze");
+    }
+
+    private int skyUpdates() {
+        return context.computeOnClient(client -> ((SkyShadowMapProvider) SkyLight.INSTANCE.getShadows()).getUpdates());
+    }
+
+    private void frozenTime() {
+        clear();
+        command("time set 3000");
+        stand(0.5, -57.5, -1.5, 0, 22);
+        command("tick freeze");
+        context.waitTicks(40);
+        int before = skyUpdates();
+        command("fill 0 -60 6 0 -57 6 stone");
+        context.waitTicks(40);
+        picture("frozen-time");
+        check("sky shadows follow blocks while the game's time stands still", skyUpdates() > before, skyUpdates() - before);
+        command("tick unfreeze");
+    }
+
+    /** Nothing may hold on to a level that was left, or to its textures. */
+    private void leaveLevel() {
+        command("setblock 0 -60 8 torch");
+        command("setblock 2 -60 8 magma_block");
+        context.waitTicks(40);
+        var level = new WeakReference<>(context.computeOnClient(client -> client.level));
+        game.close();
+        context.waitTicks(20);
+        check("the light volume ends with the level", AmbientLight.INSTANCE.describe().equals("off"), AmbientLight.INSTANCE.describe());
+        // the empty one and the one for missing materials
+        check("shadow maps end with the level", ShadowMap.Companion.getCount() <= 2, ShadowMap.Companion.getCount());
+        check("no subtle lights are left", SubtleLightStorage.sections.isEmpty(), SubtleLightStorage.sections.size());
+
+        for (int i = 0; i < 20 && level.get() != null; i++) {
+            System.gc();
+            context.waitTicks(5);
+        }
+
+        checks.put("the level was freed", level.get() == null);
+
+        game = context.worldBuilder().setUseConsistentSettings(true).adjustSettings(settings -> settings.setSeed("26")).create();
+        game.getConnection().waitForChunksRender();
+        command("gamemode spectator @a");
+        command("time set midnight");
+        command("setblock 0 -60 6 torch");
+        command("setblock 1 -60 7 stone");
+        stand(0.5, -57.5, 0.5, 0, 25);
+        context.waitTicks(20);
+        picture("next-level");
+        check("lights work in the next level", BlockLightRenderer.INSTANCE.getRendered() == 1, BlockLightRenderer.INSTANCE.getRendered());
+        check("and so does the light volume", !AmbientLight.INSTANCE.describe().equals("off"), AmbientLight.INSTANCE.describe());
     }
 
     private void rebuildWith(Map<BlockState, BlockLightType.Raytraced.Info> raytraced, Map<BlockState, BlockLightType.Subtle.Info> subtle) {

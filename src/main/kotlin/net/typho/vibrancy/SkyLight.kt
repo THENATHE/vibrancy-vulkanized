@@ -34,6 +34,9 @@ object SkyLight {
     /** The sun's shadows move in steps this large, less than a pixel of a block 30 blocks away. */
     private const val ANGLE_STEP = 0.1f
 
+    /** Next to the brightness of the game's own flash. Upstream's value. */
+    private const val END_FLASH_BRIGHTNESS = 1.5f
+
     /** Set another provider to replace shadow maps, the old one has to be closed. */
     var shadows: SkyShadowProvider = SkyShadowMapProvider()
         set(value) {
@@ -83,7 +86,7 @@ object SkyLight {
 
             skyMatrix.rotateX(Math.toRadians(state.xAngle.toDouble()).toFloat())
             skyMatrix.rotateY(Math.toRadians(state.yAngle.toDouble() + 180).toFloat())
-            gameState.lightmapRenderState.skyLightColor.mul(1.5f * intensity, lightColor) // TODO
+            gameState.lightmapRenderState.skyLightColor.mul(END_FLASH_BRIGHTNESS * intensity, lightColor)
         } else {
             val info = SkyLightInfoLoader.registry[level.dimension().identifier()] ?: return false
             val skyRenderState = gameState.levelRenderState.skyRenderState
@@ -123,10 +126,21 @@ object SkyLight {
         return lightColor.x + lightColor.y + lightColor.z > 1e-3f
     }
 
+    /** Frees the shadow maps, until the next [prepare] that has light. */
+    fun stop() {
+        isRendered = false
+        shadows.close()
+    }
+
     /** For everything that happens outside of render passes. */
     fun prepare(frame: LightFrame) {
+        if (!VibrancySettings.skyLightEnabled) {
+            stop()
+            return
+        }
+
         val level = Minecraft.getInstance().level
-        isRendered = VibrancySettings.skyLightEnabled && level != null && updateLight(level, frame.partialTick)
+        isRendered = level != null && updateLight(level, frame.partialTick)
 
         if (isRendered) {
             shadows.update(skyMatrix, frame)
