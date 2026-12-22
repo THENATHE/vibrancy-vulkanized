@@ -5,7 +5,7 @@ v6 had no settings at all: nothing could be tuned or switched off. It also stopp
 - Upstream base: `b71936c5` (v6)
 - 4.3.8 release: `b8ea42a3`, called "release" below. 4.3.8 tip: `2429b5dc`, called "tip" below
 - Fork commits: `7c90a372`..`0fa20c8c`
-- State: complete, except that three settings wait for other work (see Known risks)
+- State: complete, except that hardware ray tracing waits for its own work (see Known risks). Extended when `render-features.md` was merged
 
 Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "New package" is `com/thenathe/vibrancyvulkanized/`, "upstream package" is `net/typho/vibrancy/`.
 
@@ -16,7 +16,7 @@ Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "
 - **Config screen**: five pages made from the game's own widgets, with a tooltip and a reset button per setting, Reset All, Cancel and Done. Nothing changes until Done. Everything but the tooltips of greyed settings works with the keyboard. No config library is used. Files: `config/screen/VibrancyConfigScreen.kt`, `config/screen/SettingsList.kt`.
 - **Ways to open it**: a key, F7 by default, and [Mod Menu](https://github.com/TerraformersMC/ModMenu) if it is installed. Mod Menu is optional. Files: `config/VibrancyConfig.kt`, `config/ModMenuIntegration.kt`.
 - **Lower defaults for slow devices**: chosen once at start from the features and limits the device reports, never from its name or the operating system. Files: `config/DeviceTier.kt`.
-- **Vanilla Light**: "Leave It Alone" (default) or "Smooth". The choice is stored in `VibrancySettings.vanillaLight`. The rendering belongs to `render-features.md`.
+- **Vanilla Light**: "Leave It Alone" (default) or "Smooth". The choice is stored in `VibrancySettings.vanillaLight`. `render/VanillaLight.kt` looks at it and at the master switch every tick and has the terrain built again when needed, so the setting itself names no reload. See `render-features.md`.
 - **Hardware Ray Tracing**: off by default, greyed out with the reason in its tooltip when it cannot be used. Files: `config/HardwareRayTracing.kt`. The rendering belongs to `hardware-ray-tracing.md`.
 - **Entity Shadow Method**: reserved. Shown greyed out and fixed to shadow maps, so that ray traced entity shadows can be added later without a new option.
 - **Block data that v6 lacked**: the 15 dyed candles besides white, which inherit from `candle`, plus `amethyst_cluster`, `crying_obsidian` and `enchanting_table`. Files: `src/main/resources/assets/minecraft/rtx/block_light/`.
@@ -33,6 +33,7 @@ Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "
 | Id | Default | Slow devices |
 |---|---|---|
 | `general.modEnabled` | on | |
+| `general.translucentLight` | on | |
 | `general.flickerStrength` | 100% | |
 | `appearance.vanillaLight` | leave it alone | |
 | `appearance.removeFaceShading` | on | |
@@ -42,13 +43,15 @@ Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "
 | `blockLights.raytraced.updatesPerFrame` | 8 | 4 |
 | `blockLights.raytraced.animatedUpdatesPerFrame` | 8 | 2 |
 | `blockLights.subtle.enabled`, `.brightness` | on, 100% | |
-| `specularReflections.strength` | 100% | |
+| `specularReflections.enabled`, `.strength`, `.exponent` | on, 100%, 100% | |
 | `skyLights.enabled`, `.brightness` | on, 100% | |
 | `skyLights.resolution` | 4096 | 2048 |
 | `skyLights.translucentEnabled` | on | |
+| `skyLights.onEntities` | on | |
 | `skyLights.entityShadowDistance` | 64 blocks | 32 blocks |
 | `entityShadows.enabled` | on | |
 | `entityShadows.blockEntityShadows` | on | off |
+| `entityShadows.hideVanillaShadows` | on | |
 | `entityShadows.distance` | 32 blocks | 24 blocks |
 | `entityShadows.maxLights` | 24 | 8 |
 | `rayTracing.enabled` | off | |
@@ -74,10 +77,10 @@ This differs from 4.3.8 in one way: a tag file in a higher pack wins over a bloc
 
 ## Adopted from 4.3.8
 
-- **Options and their texts**: adapted. Upstream: `VibrancyConfig.kt` and `src/main/resources/assets/vibrancy/lang/` at `2429b5dc`. Differences: our own file and screen in place of YetAnotherConfigLib, ranges and units that fit the v6 renderer, distances in blocks.
+- **Options and their texts**: adapted, including the switch, strength and exponent of reflections. The exponent is called "Sharpness" and is relative to v6's highlight, so 4.3.8's numbers mean something else. Upstream: `VibrancyConfig.kt` and `src/main/resources/assets/vibrancy/lang/` at `2429b5dc`. Differences: our own file and screen in place of YetAnotherConfigLib, ranges and units that fit the v6 renderer, distances in blocks.
 - **Lower defaults for slow devices**: rewritten from the idea. Upstream: `VibrancyConfig.kt` at `2429b5dc`, which looks for names in the OpenGL renderer string.
 - **Mod Menu entry**: rewritten. Upstream: `VibrancyModMenuCompat.kt` at `2429b5dc`.
-- **Old light format**: rewritten from the behaviour. Upstream: `block/BlockLightInfoLoader.kt` and `block/BlockLightRegistry.kt` at `2429b5dc`. `vibrancy:raytraced_point` is read as `vibrancy:raytraced`. Radius, offset and subtle brightness are limited to what v6 can draw. `shape`, `offset` and `flicker` of subtle lights are ignored. Files: new package `resources/BlockLightFiles.kt`, `resources/LegacyBlockLight.kt`.
+- **Old light format**: rewritten from the behaviour. Upstream: `block/BlockLightInfoLoader.kt` and `block/BlockLightRegistry.kt` at `2429b5dc`. `vibrancy:raytraced_point` is read as `vibrancy:raytraced`. Radius, offset and subtle brightness are limited to what v6 can draw. `flicker` of subtle lights is read and limited to 1. Their `shape` and `offset` are ignored. Files: new package `resources/BlockLightFiles.kt`, `resources/LegacyBlockLight.kt`.
 - **Block data**: copied values without `shape` for amethyst cluster, crying obsidian and enchanting table. Upstream: `assets/minecraft/rtx/block_lights/by_block/` at `2429b5dc`. Dyed candles follow `by_block_tag/candles.json` at `b8ea42a3` in giving every candle the same light.
 
 ## Removed or deferred
@@ -85,8 +88,7 @@ This differs from 4.3.8 in one way: a tag file in a higher pack wins over a bloc
 | What | Why |
 |---|---|
 | Inventory lights | Dropped on purpose by the project owner. Not planned |
-| Limit light brightness, reflection exponent | No matching control in the v6 shaders |
-| Reflections on/off | Strength 0 does the same |
+| Limit light brightness | No matching control in the v6 shaders |
 | Shadow radius, high quality light count | Belong to the 4.3.8 software ray tracer |
 | Subtle light distance and culling | Belong to the 4.3.8 subtle light meshes |
 | Sky shadow distance and shadow map power | The fork's sky map does not use them |
@@ -103,10 +105,11 @@ This differs from 4.3.8 in one way: a tag file in a higher pack wins over a bloc
 
 | Run in `qa/runs/` | Setup | Result |
 |---|---|---|
-| Unit tests | | 35 passed, 22 of them for this area |
+| Unit tests | | 35 passed, 22 of them for this area. 52 after merging the rendering features |
 | `settings-vk` | Vulkan, RX 9070 XT (RADV), Mod Menu 22.0.0-rc.3 | 11 checks passed |
 | `settings-gl` | OpenGL 4.6, same card (radeonsi), Mod Menu | 11 checks passed |
 | `settings-all-vk` | Vulkan, all feature scenes, without Mod Menu | 18 checks passed |
+| `mg-settings-vk`, `mg-settings-gl` | After merging the rendering features, with Mod Menu | 13 checks passed on each. "Smooth" chosen in the screen reaches the terrain |
 
 Every page was looked at on both backends, as were face shading on, off and with the mod off, the End flash with and without the game's own, and both old format packs.
 
@@ -114,9 +117,9 @@ Not tested: a device that counts as slow, other window sizes and GUI scales, the
 
 ## Known risks
 
-- **Settings without effect so far**: "Smooth" vanilla light and hardware ray tracing do nothing until their own work is merged. "Smooth" can already be chosen.
+- **Settings without effect so far**: hardware ray tracing does nothing until its own work is merged.
 - **Integrated graphics on OpenGL** normally get the defaults for fast devices. Only Vulkan drivers report what kind of device they are.
-- **Mod off**: block faces between a light and its neighbour are still kept in the terrain mesh. They should be invisible, which was reasoned from the code and not checked.
+- **Mod off**: block faces between a light and its neighbour are still kept in the terrain mesh. They were invisible in the `master-off` scene, which compares it with terrain built without any lights.
 - **Even entity shading** also reaches models drawn in menus and the inventory if they use the same pipelines.
 - **Greyed settings** show their reason when the mouse is over them, but cannot be reached with the keyboard.
 - **Other mods that replace entity pipelines** may bypass the face shading setting. Those entities then keep the game's shading.

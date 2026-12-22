@@ -140,7 +140,7 @@ These were open when the plan was written. The project owner's answers are from 
 | D4 | Keep reading the 4.3.8 resource format? | Yes | Built |
 | D5 | Declare Iris incompatible? | Yes | Done in `fabric.mod.json` |
 | D6 | Keep the two global look changes? | As settings | Built. Both also follow the master switch |
-| D7 | Reduce vanilla block light where coloured light applies? | A setting instead: leave vanilla light alone (default), or smooth it the way a shader would. Only the picture may change, never the light levels the game uses | The setting is built. The rendering is recorded in `changes/render-features.md` |
+| D7 | Reduce vanilla block light where coloured light applies? | A setting instead: leave vanilla light alone (default), or smooth it the way a shader would. Only the picture may change, never the light levels the game uses | Built, see [rendering features](changes/render-features.md) |
 | D8 | Where does the publish task point? | Not asked | Settled by the port, which removed the publishing setup and the link to upstream's issue tracker |
 | D9 | Add a tag for the real 4.3.8 release? | Not asked | `upstream-4.3.8-release` exists |
 
@@ -148,6 +148,9 @@ Also decided:
 
 - Hardware ray tracing is a setting and is off by default.
 - Entity shadows stay shadow maps for now. A later option may let players choose ray traced ones. The setting for it is reserved.
+- 4.3.8's config file, `config/vibrancy.json`, is not imported. It is left untouched.
+- The normal order of resource packs decides between light files for tags and for blocks: a tag file in a higher pack wins over a block file in a lower one. Inside one pack the block file wins.
+- The material texture of the copper block stays the one that matches the other copper stages (`exposed_copper` and so on), in place of v6's different `copper_block.png`.
 
 ### Planned, not built
 

@@ -263,6 +263,8 @@ Not tested: a running 26.4.1 client (the code compiles against 26.4.1 with Fabri
 
 ## Removed or deferred
 
+This is the state after the port. The rendering features in this table have since been added, see [rendering features](render-features.md), and so have the settings and block data, see [settings and resources](settings-and-resources.md).
+
 | What | State |
 |---|---|
 | Light on translucent surfaces such as water and glass | Not in v6 either. 4.3.8 has it |
@@ -295,7 +297,7 @@ Which path is used depends only on `DeviceFeatures` and `DeviceLimits`. Vendor n
 
 ## Open decisions
 
-Numbers 3 to 6 have since been settled, see [settings and resources](settings-and-resources.md).
+All of these have since been settled: 1 and 2 in [rendering features](render-features.md), 3 to 6 in [settings and resources](settings-and-resources.md).
 
 | # | Question |
 |---|---|

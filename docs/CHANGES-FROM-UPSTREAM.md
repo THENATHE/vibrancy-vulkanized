@@ -10,7 +10,7 @@ Details live in one file per area under `docs/changes/`. This page lists the are
 |---|---|---|
 | Port to Minecraft 26.4 and to the game's backend-neutral graphics layer | [`changes/port-26.4.md`](changes/port-26.4.md) | Written |
 | Settings, config screen, 4.3.8 light packs and missing block data | [`changes/settings-and-resources.md`](changes/settings-and-resources.md) | Written |
-| Further rendering features, including smooth vanilla light | `changes/render-features.md` | In progress |
+| Light on water, glass and entities, highlights, flicker, the light limit and smooth vanilla light | [`changes/render-features.md`](changes/render-features.md) | Written |
 | Hardware ray tracing | `changes/hardware-ray-tracing.md` | In progress |
 | Documentation | This folder, plus `README.md` and `CREDITS.md` in the repository root | First version written |
 

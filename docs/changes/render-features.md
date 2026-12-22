@@ -25,14 +25,14 @@ Kotlin paths starting with `render/` are in `src/main/kotlin/com/thenathe/vibran
 
 ### Settings
 
-| Field in `VibrancySettings` | Type | Default |
-|---|---|---|
-| `specularEnabled` | Boolean | `true` |
-| `specularExponent` | Float | `1` |
-| `hideVanillaEntityShadows` | Boolean | `true` |
-| `skyLightOnEntities` | Boolean | `true` |
-| `translucentLightEnabled` | Boolean | `true` |
-| `vanillaLight` | `VanillaLightMode` (`UNCHANGED`, `SMOOTH`) | `UNCHANGED` |
+| Field in `VibrancySettings` | Id in the config file | Type | Default |
+|---|---|---|---|
+| `specularEnabled` | `specularReflections.enabled` | Boolean | `true` |
+| `specularExponent` | `specularReflections.exponent` | Float | `1` |
+| `hideVanillaEntityShadows` | `entityShadows.hideVanillaShadows` | Boolean | `true` |
+| `skyLightOnEntities` | `skyLights.onEntities` | Boolean | `true` |
+| `translucentLightEnabled` | `general.translucentLight` | Boolean | `true` |
+| `vanillaLight` | `appearance.vanillaLight` | `VanillaLightMode` (`UNCHANGED`, `SMOOTH`) | `UNCHANGED` |
 
 All of them can be changed at any time. A change of `vanillaLight`, or of `enabled` while it is `SMOOTH`, builds the terrain again.
 
@@ -101,7 +101,17 @@ Results on Linux with an AMD Radeon RX 9070 XT, 854x480, Mesa 26.3.2 (RADV and r
 | `vanilla-light` | Passed. "Leave it alone" and the mod switched off: 0 different pixels at night, before and after switching. Smooth differs by at most 16 of 255 | The same, also 0 different pixels |
 | `all` (the scenarios of the port) | Passed, 14 checks | Passed, 14 checks |
 
-The comparison has terrain only, with no entities, and compares with the mod's master switch, not with a game without the mod.
+The comparison in `vanilla-light` has terrain only. `master-off`, added when this was merged, also has entities: see below.
+
+### After merging with the settings
+
+All scenarios ran again on both backends and passed (`qa/runs/mg-*`). The new `master-off` scenario compares pictures byte for byte, at midnight and at noon, in a scene with blocks, stained glass, a cow, an iron golem and an armour stand. While the mod is off, none of these change the picture:
+
+- the settings above, the smooth mode and the shading of entities;
+- switching the mod on and off again while smooth mode is chosen;
+- building the terrain without any block lights.
+
+The reference is the mod switched off, not a game without the mod.
 
 Frame times on Vulkan, three rounds in one session with other programs running:
 
@@ -112,7 +122,7 @@ Frame times on Vulkan, three rounds in one session with other programs running:
 
 The port measured 0.73 and 1.18 ms for the first scene in another session, so the features probably cost a little there. The cost of a single feature is below the noise of this run. Smooth vanilla light's effect on section building was not timed.
 
-The log has two errors about the missing sprites `block/chain` and `block/copper`, from old light files that this work did not touch.
+The two log errors about the missing sprites `block/chain` and `block/copper` seen here are gone since the settings work renamed those textures.
 
 ## Known risks
 
