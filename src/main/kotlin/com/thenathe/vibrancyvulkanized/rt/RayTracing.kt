@@ -63,7 +63,7 @@ object RayTracing {
     /** Follows the settings. Null when shadow maps should be used. [maps] can answer for a ray where they leave no doubt. */
     fun provider(maps: ShadowMapProvider): LightShadowProvider? {
         val wantsShadows = VibrancySettings.hardwareRayTracing
-        val wantsIllumination = VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED && !AmbientTerrain.isUnavailable
+        val wantsIllumination = VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED && !AmbientTerrain.isUnavailable()
 
         if ((wantsShadows && !wantedShadows) || (wantsIllumination && !wantedIllumination)) {
             failure = null

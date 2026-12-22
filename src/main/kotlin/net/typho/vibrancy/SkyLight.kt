@@ -150,7 +150,7 @@ object SkyLight {
     }
 
     fun render(pass: RenderPass, frame: LightFrame, translucent: Boolean) {
-        if (!isRendered && !SurfaceShading.hasSkySheen) {
+        if (!isRendered && !SurfaceShading.hasSkySheen()) {
             return
         }
 

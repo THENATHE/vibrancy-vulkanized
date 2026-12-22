@@ -258,7 +258,7 @@ public final class TimingQa implements FabricClientGameTest {
             context.waitTicks(HOLD_TICKS);
             TimingProbe.Result result = context.computeOnClient(client -> TimingProbe.stop());
             String state = context.computeOnClient(client -> "%d lights drawn; %s; %s".formatted(
-                    BlockLightRenderer.getRendered(), AmbientLight.INSTANCE.describe(), RayTracing.describe()));
+                    BlockLightRenderer.getRendered(), AmbientLight.describe(), RayTracing.describe()));
             rows.add(new Row(scene, configuration.name(), settled, state, result));
             // whatever ends the run early, what was measured stays
             write();
@@ -320,7 +320,7 @@ public final class TimingQa implements FabricClientGameTest {
     private static boolean isSettled(Minecraft client) {
         boolean usesAmbientLight = VibrancySettings.vanillaLight == VanillaLightMode.SMOOTH || VibrancySettings.globalIllumination != GlobalIllumination.OFF;
         boolean usesRays = VibrancySettings.hardwareRayTracing || VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED;
-        return !VibrancySettings.enabled || (!usesAmbientLight || AmbientLight.INSTANCE.isSettled()) && (!usesRays || RayTracing.isSettled());
+        return !VibrancySettings.enabled || (!usesAmbientLight || AmbientLight.isSettled()) && (!usesRays || RayTracing.isSettled());
     }
 
     // the panel on screen
