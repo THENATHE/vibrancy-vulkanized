@@ -2,7 +2,7 @@
 
 Usage: python3 -I qa/run_client.py <label> <scenario> [--api vulkan|opengl] [--validation] [--size WxH] [--distance N]
                                    [--extra-jar PATH ...] [--prop KEY=VALUE ...]
-                                   [--pack PATH ...]
+                                   [--pack PATH ...] [--jvm-arg=ARG ...] [--heap SIZE] [--processors N]
 
 Scenarios are listed in src/clientqa/.../VibrancyQa.java. The client has Fabric API, Fabric Language Kotlin, Sodium, the
 mod and the QA driver.
@@ -52,6 +52,10 @@ parser.add_argument("--kotlin-jar", help="a Fabric Language Kotlin jar in place 
 parser.add_argument("--prop", action="append", default=[])
 parser.add_argument("--jvm-prop", action="append", default=[], help="KEY=VALUE for a system property of the mod, such as vibrancy.rt.simulateMissing=true")
 parser.add_argument("--setting", action="append", default=[], help="ID=JSON to have in the mod's config file from the start, such as rayTracing.enabled=true")
+parser.add_argument("--jvm-arg", action="append", default=[], help="another argument for Java, such as --jvm-arg=-Xlog:gc")
+parser.add_argument("--heap", default="2G")
+parser.add_argument("--processors", type=int, default=4, help="how many processor threads Java may count on, 0 for all")
+parser.add_argument("--prepare-only", action="store_true", help="set up the folder and write the command to launch.json without starting anything")
 parser.add_argument("--gpu-display", action="store_true", help="headless gamescope in place of Xvfb, for OpenGL on the GPU")
 parser.add_argument("--env", action="append", default=[], help="KEY=VALUE for the client, such as Mesa overrides")
 parser.add_argument("--game", default="26.4", help="the game version to run, from the launcher's files")
@@ -132,7 +136,8 @@ def extract_natives():
 
 
 natives = extract_natives()
-command = ["choom", "-n", "500", "--", str(JAVA), "-Xmx2G", "-XX:ActiveProcessorCount=4", "-Dfabric.client.gametest",
+command = ["choom", "-n", "500", "--", str(JAVA), f"-Xmx{args.heap}",
+           *([f"-XX:ActiveProcessorCount={args.processors}"] if args.processors else []), *args.jvm_arg, "-Dfabric.client.gametest",
            "-Dfabric.client.gametest.timeout=12000",
            f"-Dvibrancy.qa.scenario={args.scenario}", f"-Dvibrancy.qa.size={args.size}",
            *[f"-Dvibrancy.qa.{prop}" for prop in args.prop],
@@ -144,6 +149,11 @@ command = ["choom", "-n", "500", "--", str(JAVA), "-Xmx2G", "-XX:ActiveProcessor
 
 if args.validation:
     command.append("--vulkanValidation")
+
+if args.prepare_only:
+    (game / "launch.json").write_text(json.dumps({"folder": str(game), "command": command}, indent=1))
+    print(game / "launch.json")
+    raise SystemExit
 
 
 def free_display():

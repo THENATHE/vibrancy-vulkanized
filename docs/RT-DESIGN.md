@@ -353,4 +353,5 @@ Build with `./gradlew build clientqaJar`, then run `qa/run_client.py <label> <sc
 | `rt-restart` | Turning it on in a game that was started with it off |
 | `ambient-traced` | Global illumination with rays: pictures, stability, changes, failure. Add `--setting globalIllumination.mode='"ray_traced"'`. Without it, or with OpenGL, it checks the fallback |
 | `ambient-traced-bench`, `ambient-traced-terrain` | What that costs, in built scenes and in generated land |
+| `timing` | Processor and graphics card time side by side for the main settings, with a recording of what the processor does. Start it with `qa/timing.sh <label>`, which writes `timing.md` and `profile.md` |
 | `rt-unavailable` | Fallback. With `--api opengl --gpu-display`, or `--jvm-prop vibrancy.rt.simulateMissing=true` |

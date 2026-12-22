@@ -53,8 +53,8 @@ public final class VibrancyQa implements FabricClientGameTest {
         this.context = context;
         String scenario = System.getProperty("vibrancy.qa.scenario", "all");
 
-        // RayTracingQa's, AmbientQa's and ShadingQa's
-        if (scenario.startsWith("rt") || scenario.startsWith("ambient") || scenario.startsWith("shading")) {
+        // RayTracingQa's, AmbientQa's, ShadingQa's and TimingQa's
+        if (scenario.startsWith("rt") || scenario.startsWith("ambient") || scenario.startsWith("shading") || scenario.equals("timing")) {
             return;
         }
 

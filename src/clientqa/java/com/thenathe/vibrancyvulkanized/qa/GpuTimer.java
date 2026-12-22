@@ -17,7 +17,7 @@ final class GpuTimer {
     private static final int FRAMES = 16;
 
     private static final int QUERIES = 3;
-    private static final Identifier BEFORE_THE_MOD = Identifier.fromNamespaceAndPath("vibrancy_vulkanized_clientqa", "before_the_mod");
+    static final Identifier BEFORE_THE_MOD = Identifier.fromNamespaceAndPath("vibrancy_vulkanized_clientqa", "before_the_mod");
 
     private static GpuQueryPool pool;
     private static boolean running;
@@ -25,6 +25,8 @@ final class GpuTimer {
     private static long ticks;
     private static long ticksWithPreparation;
     private static int measured;
+    private static long recentTicks;
+    private static int recentlyMeasured;
 
     static {
         LevelRenderEvents.BEFORE_RENDER_PASS.addPhaseOrdering(BEFORE_THE_MOD, Event.DEFAULT_PHASE);
@@ -60,21 +62,31 @@ final class GpuTimer {
         ticks = 0;
         ticksWithPreparation = 0;
         measured = 0;
+        recentTicks = 0;
+        recentlyMeasured = 0;
+    }
+
+    /** The main pass and what the mod does before it, on average since this was last called. */
+    static double recent() {
+        double average = average(recentTicks, recentlyMeasured);
+        recentTicks = 0;
+        recentlyMeasured = 0;
+        return average;
     }
 
     /** Returns the average of the main pass in milliseconds. */
     static double stop() {
         running = false;
-        return average(ticks);
+        return average(ticks, measured);
     }
 
     /** The same with what the mod does before it. After {@link #stop}. */
     static double withPreparation() {
-        return average(ticksWithPreparation);
+        return average(ticksWithPreparation, measured);
     }
 
-    private static double average(long ticks) {
-        return measured == 0 ? Double.NaN : ticks * RenderSystem.getDevice().getDeviceInfo().timestampPeriod() / 1.0e6 / measured;
+    private static double average(long ticks, int frames) {
+        return frames == 0 ? Double.NaN : ticks * RenderSystem.getDevice().getDeviceInfo().timestampPeriod() / 1.0e6 / frames;
     }
 
     private static void collect(int slot) {
@@ -91,6 +103,8 @@ final class GpuTimer {
             ticks += end.getAsLong() - start.getAsLong();
             ticksWithPreparation += end.getAsLong() - early.getAsLong();
             measured++;
+            recentTicks += end.getAsLong() - early.getAsLong();
+            recentlyMeasured++;
         }
     }
 }
