@@ -25,14 +25,18 @@ class AmbientResult(val section: Long, val levels: ByteArray?, val bounce: ByteA
 class AmbientSolver(private val sectionsY: IntRange) {
     companion object {
         /** The brightest bounced light that can be stored. */
-        const val MAX_BOUNCE = 0.5f
+        const val MAX_BOUNCE = 0.3f
 
         private const val SUN_REACH = 4
     }
 
     private class Section(val key: Long, val blocks: VoxelSection) {
         var lamps = IntArray(0)
+        /** Lit by lamps and the sun only. */
+        var direct: LitSurfaces? = null
+        /** With the light of other surfaces. */
         var surfaces: LitSurfaces? = null
+        var isDirectDirty = true
         var areSurfacesDirty = true
         var areLevelsDirty = true
         var isBounceDirty = true
@@ -58,8 +62,8 @@ class AmbientSolver(private val sectionsY: IntRange) {
 
     private val blockLevels = ByteArray(RoundLight.CELLS)
     private val skyLevels = ByteArray(RoundLight.CELLS)
-    private val bounce = FloatArray(RoundLight.CELLS * 3)
-    private val isLit = BooleanArray(RoundLight.CELLS)
+    private val bounce = FloatArray(BounceLight.CELLS * 3)
+    private val isLit = BooleanArray(BounceLight.CELLS)
 
     fun setCenter(center: Long) {
         centerX = SectionPos.x(center)
@@ -77,8 +81,9 @@ class AmbientSolver(private val sectionsY: IntRange) {
             if (options.bounce && !old.bounce) {
                 section.isBounceDirty = true
                 section.areSurfacesDirty = true
+                section.isDirectDirty = true
             } else if (options.sun != old.sun || options.lightBrightness != old.lightBrightness || options.glowBrightness != old.glowBrightness) {
-                section.areSurfacesDirty = true
+                section.isDirectDirty = true
             }
         }
     }
@@ -94,7 +99,7 @@ class AmbientSolver(private val sectionsY: IntRange) {
             if (!old.blocks.hasSameSky(blocks)) {
                 replace(old, blocks)
                 forEachAround(key) { it.areLevelsDirty = true }
-                sections[key].areSurfacesDirty = true
+                sections[key].isDirectDirty = true
             }
 
             return
@@ -103,6 +108,7 @@ class AmbientSolver(private val sectionsY: IntRange) {
         replace(old ?: Section(key, blocks), blocks)
         forEachAround(key) {
             it.areLevelsDirty = true
+            it.isDirectDirty = true
             it.areSurfacesDirty = true
             it.isBounceDirty = true
         }
@@ -112,7 +118,11 @@ class AmbientSolver(private val sectionsY: IntRange) {
     private fun replace(old: Section, blocks: VoxelSection) {
         val section = Section(old.key, blocks)
         section.lamps = blocks.find { kinds[it].light != null }
+        section.direct = old.direct
         section.surfaces = old.surfaces
+        section.isDirectDirty = old.isDirectDirty
+        section.areSurfacesDirty = old.areSurfacesDirty
+        section.areLevelsDirty = old.areLevelsDirty
         section.isWanted = old.isWanted
         section.isBounceDirty = old.isBounceDirty
         sections.put(old.key, section)
@@ -148,7 +158,7 @@ class AmbientSolver(private val sectionsY: IntRange) {
                 val away = max(abs(dx - sun.x * along), max(abs(dy - sun.y * along), abs(dz - sun.z * along)))
 
                 if (away <= 1.5f) {
-                    section.areSurfacesDirty = true
+                    section.isDirectDirty = true
                 }
             }
         }
@@ -163,7 +173,7 @@ class AmbientSolver(private val sectionsY: IntRange) {
             return null
         }
 
-        if (options.bounce && section.areSurfacesDirty) {
+        if (options.bounce) {
             updateSurfaces(section)
         }
 
@@ -187,7 +197,7 @@ class AmbientSolver(private val sectionsY: IntRange) {
         var bestDistance = Int.MAX_VALUE
 
         for (section in sections.values) {
-            val needsSurfaces = options.bounce && section.areSurfacesDirty
+            val needsSurfaces = options.bounce && (section.isDirectDirty || section.areSurfacesDirty)
             // air has nothing in it that could be lit, but can have the floor of the section below in front of it
             val needsResult = !section.blocks.isAllAir &&
                 ((options.smooth && section.areLevelsDirty) || (options.bounce && section.isBounceDirty))
@@ -242,7 +252,7 @@ class AmbientSolver(private val sectionsY: IntRange) {
         section.areLevelsDirty = false
 
         return AmbientTile.write { tile ->
-            AmbientTile.forEachBlock { cell, target, x, y, z ->
+            AmbientTile.forEachBlock(RoundLight.SIZE) { cell, target, x, y, z ->
                 if (!grid.closedToLight.isSolid(VoxelGrid.index(x, y, z))) {
                     tile[target] = blockLevels[cell]
                     tile[target + 1] = skyLevels[cell]
@@ -252,11 +262,15 @@ class AmbientSolver(private val sectionsY: IntRange) {
         }
     }
 
-    private fun updateSurfaces(section: Section) {
-        section.areSurfacesDirty = false
+    private fun updateDirect(section: Section) {
+        if (!section.isDirectDirty) {
+            return
+        }
+
+        section.isDirectDirty = false
 
         if (section.blocks.isAllAir && neighborsAreAir(section)) {
-            section.surfaces = LitSurfaces.DARK
+            section.direct = LitSurfaces.DARK
             return
         }
 
@@ -282,15 +296,41 @@ class AmbientSolver(private val sectionsY: IntRange) {
             }
         }
 
-        val surfaces = bounceLight.light(lights, options.sun, options.glowBrightness) { x, y, z ->
+        val direct = bounceLight.light(lights, options.sun, options.glowBrightness) { x, y, z ->
             val far = sections[SectionPos.asLong(section.x + (x shr 4), section.y + (y shr 4), section.z + (z shr 4))]
             if (far == null) 0 else kinds.closedToRays[far.blocks.kindAt(VoxelSection.index(x and 15, y and 15, z and 15)).code].toInt()
         }
+
+        if (section.direct?.isSameAs(direct) != true) {
+            section.direct = direct
+            forEachAround(section.key) { it.areSurfacesDirty = true }
+        }
+    }
+
+    private fun updateSurfaces(section: Section) {
+        updateDirect(section)
+
+        if (!section.areSurfacesDirty) {
+            return
+        }
+
+        val direct = aroundIt(section, ::updateDirect) { it.direct }
+        section.areSurfacesDirty = false
+        load(section)
+        val surfaces = bounceLight.bounce(direct)
 
         if (section.surfaces?.isSameAs(surfaces) != true) {
             section.surfaces = surfaces
             forEachAround(section.key) { it.isBounceDirty = true }
         }
+    }
+
+    /** What the 27 sections around one have, after bringing each of them up to date. Those that aren't known are dark. */
+    private inline fun aroundIt(section: Section, update: (Section) -> Unit, get: (Section) -> LitSurfaces?) = Array(27) { index ->
+        sections[neighbor(section, index)]?.let {
+            update(it)
+            get(it)
+        } ?: LitSurfaces.DARK
     }
 
     private fun neighborsAreAir(section: Section): Boolean {
@@ -300,22 +340,13 @@ class AmbientSolver(private val sectionsY: IntRange) {
     }
 
     private fun solveBounce(section: Section): ByteArray {
-        val surfaces = Array(27) { index ->
-            val neighbor = sections[neighbor(section, index)]
-
-            if (neighbor?.areSurfacesDirty == true) {
-                updateSurfaces(neighbor)
-            }
-
-            neighbor?.surfaces ?: LitSurfaces.DARK
-        }
-
+        val surfaces = aroundIt(section, ::updateSurfaces) { it.surfaces }
         load(section)
         bounceLight.gather(surfaces, bounce, isLit)
         section.isBounceDirty = false
 
         return AmbientTile.write { tile ->
-            AmbientTile.forEachBlock { cell, target, _, _, _ ->
+            AmbientTile.forEachBlock(BounceLight.SIZE) { cell, target, _, _, _ ->
                 if (isLit[cell]) {
                     tile[target] = encode(bounce[cell * 3])
                     tile[target + 1] = encode(bounce[cell * 3 + 1])
@@ -332,27 +363,37 @@ class AmbientSolver(private val sectionsY: IntRange) {
         get() = sections.size
 }
 
-/** How the 18x18x18 blocks of a section and its surroundings are laid out in a flat texture: six layers to a row. */
+/**
+ * How the blocks of a section and [MARGIN] more on every side are laid out in a flat texture: five layers to a row. One block
+ * around is what filtering needs, and the second one is for looking at how light changes in front of a surface.
+ */
 object AmbientTile {
-    const val LAYERS_PER_ROW = 6
-    const val WIDTH = RoundLight.SIZE * LAYERS_PER_ROW
-    const val HEIGHT = RoundLight.SIZE * (RoundLight.SIZE / LAYERS_PER_ROW)
+    const val MARGIN = 2
+    const val SIZE = 16 + 2 * MARGIN
+    const val LAYERS_PER_ROW = 5
+    const val WIDTH = SIZE * LAYERS_PER_ROW
+    const val HEIGHT = SIZE * (SIZE / LAYERS_PER_ROW)
     const val BYTES = WIDTH * HEIGHT * 4
 
-    /** Of the first byte. Coordinates start at 0 one block before the section. Layers go along z. */
-    fun index(x: Int, y: Int, z: Int) =
-        ((z / LAYERS_PER_ROW * RoundLight.SIZE + y) * WIDTH + z % LAYERS_PER_ROW * RoundLight.SIZE + x) * 4
+    /** Of the first byte. Coordinates start at 0 where the margin does. Layers go along z. */
+    fun index(x: Int, y: Int, z: Int) = ((z / LAYERS_PER_ROW * SIZE + y) * WIDTH + z % LAYERS_PER_ROW * SIZE + x) * 4
 
     inline fun write(fill: (ByteArray) -> Unit) = ByteArray(BYTES).also(fill)
 
-    /** Passes the number of the block, where its bytes are, and its place in a [VoxelGrid]. */
-    inline fun forEachBlock(action: (Int, Int, Int, Int, Int) -> Unit) {
-        val first = VoxelGrid.ORIGIN - 1
+    /**
+     * Goes through a cube of [size] blocks around the middle of the section. Passes the number of the block, where its bytes
+     * are, and its place in a [VoxelGrid].
+     */
+    inline fun forEachBlock(size: Int, action: (Int, Int, Int, Int, Int) -> Unit) {
+        val margin = (size - 16) / 2
+        val offset = MARGIN - margin
+        val first = VoxelGrid.ORIGIN - margin
+        var cell = 0
 
-        for (y in 0 until RoundLight.SIZE) {
-            for (z in 0 until RoundLight.SIZE) {
-                for (x in 0 until RoundLight.SIZE) {
-                    action(RoundLight.index(x, y, z), index(x, y, z), first + x, first + y, first + z)
+        for (y in 0 until size) {
+            for (z in 0 until size) {
+                for (x in 0 until size) {
+                    action(cell++, index(x + offset, y + offset, z + offset), first + x, first + y, first + z)
                 }
             }
         }

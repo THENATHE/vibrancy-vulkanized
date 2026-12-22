@@ -45,18 +45,27 @@ class LitSurfaces(
 /**
  * Light that reaches a place after bouncing off a surface, found by following rays through the blocks around one section.
  *
- * First [light] works out how brightly the mod's lights shine on each surface, with a ray towards each light. Then [gather]
- * looks around from every block that has a surface and averages what it sees. A lit wall is seen from around a corner, but
- * never through another wall, and a corner sees less of everything than the middle of a wall does.
+ * First [light] works out how brightly the mod's lights shine on each surface, with a ray towards each light. [bounce] adds
+ * what surfaces get from each other, which a sunlit floor needs to light the rest of the floor. Then [gather] looks around
+ * from every block that has a surface and averages what it sees. A lit wall is seen from around a corner, but never through
+ * another wall, and a corner sees less of everything than the middle of a wall does.
  *
  * All of it is worked out from scratch for each section and doesn't depend on earlier results, on the camera or on chance.
  * Two sections agree about the blocks they share.
  */
 class BounceLight(private val grid: VoxelGrid) {
     companion object {
+        /** The section and one block around it. */
+        const val SIZE = 18
+        const val CELLS = SIZE * SIZE * SIZE
+
         /** Blocks, short enough to stay inside of the grid from everywhere [gather] starts. */
-        const val RAY_LENGTH = 14
+        const val RAY_LENGTH = 13
         private const val RAYS = 96
+        /** Blocks next to each other follow different rays, which [blend] averages to a picture as good as from several times as many. */
+        private const val RAY_SETS = 8
+        /** For the first bounce only every so many rays are followed. The second one averages over its errors. */
+        private const val COARSE_STEP = 3
         /** How far the shadows of the sun are followed. */
         private const val SUN_DISTANCE = 64
         /** Brightness of the surface of a block that only glows, for its colour at full strength. */
@@ -65,13 +74,23 @@ class BounceLight(private val grid: VoxelGrid) {
         /** The blocks that a ray from the middle of a block passes, as steps through a [VoxelGrid]. */
         private class Path(val x: Float, val y: Float, val z: Float, val faces: ByteArray)
 
-        /** Evenly spread over all directions. The same for every block, so that neighbours see the same things. */
-        private val paths = Array(RAYS) {
-            val y = 1 - 2 * (it + 0.5f) / RAYS
-            val radius = sqrt(1 - y * y)
-            val angle = (it * PI * (3 - sqrt(5.0))).toFloat()
-            path(cos(angle) * radius, y, sin(angle) * radius, RAY_LENGTH.toFloat())
+        /** Each set is evenly spread over all directions, and so are all of them together. */
+        private val paths = Array(RAY_SETS) { set -> raySet((set + 0.5f) / RAY_SETS, set * 0.9f, 1) }
+        private val coarsePaths = Array(RAY_SETS) { set -> raySet((set + 0.5f) / RAY_SETS, set * 0.9f, COARSE_STEP) }
+
+        private fun raySet(offset: Float, turn: Float, step: Int): Array<Path> {
+            val count = RAYS / step
+
+            return Array(count) {
+                val y = 1 - 2 * (it + offset) / count
+                val radius = sqrt(1 - y * y)
+                val angle = (it * PI * (3 - sqrt(5.0))).toFloat() + turn
+                path(cos(angle) * radius, y, sin(angle) * radius, RAY_LENGTH.toFloat())
+            }
         }
+
+        /** Depends on the place in the world, as sections have an even size. */
+        private fun raySet(x: Int, y: Int, z: Int) = (x and 1) or (y and 1 shl 1) or (z and 1 shl 2)
 
         private fun path(x: Float, y: Float, z: Float, length: Float): Path {
             val faces = ArrayList<Byte>()
@@ -150,8 +169,58 @@ class BounceLight(private val grid: VoxelGrid) {
             }
         }
 
-        return if (used == 0) LitSurfaces.DARK else LitSurfaces(slots.clone(), values.copyOf(used * Face.COUNT * 3))
+        return result()
     }
+
+    private fun result() = if (used == 0) LitSurfaces.DARK else LitSurfaces(slots.clone(), values.copyOf(used * Face.COUNT * 3))
+
+    /** The surfaces in the middle of [direct], which are those of the 27 sections, with the light they get from all of them. */
+    fun bounce(direct: Array<LitSurfaces>): LitSurfaces {
+        val own = direct[13]
+
+        if (direct.all { it.isDark }) {
+            return own
+        }
+
+        slots.fill(-1)
+        used = 0
+
+        for (cell in 0 until 4096) {
+            val index = VoxelGrid.index(VoxelGrid.ORIGIN + (cell and 15), VoxelGrid.ORIGIN + (cell shr 8), VoxelGrid.ORIGIN + (cell shr 4 and 15))
+
+            if (grid.closedToRays.isSolid(index)) {
+                continue
+            }
+
+            val nearby = surfacesAt(index)
+
+            if (nearby == 0) {
+                continue
+            }
+
+            lookAround(index, nearby, direct, coarsePaths[raySet(cell and 15, cell shr 8, cell shr 4 and 15)], received, 0)
+            val isLit = received[0] + received[1] + received[2] > 0f
+
+            for (face in 0 until Face.COUNT) {
+                if (nearby shr face and 1 != 0) {
+                    val value = own.find(cell, face)
+
+                    if (value >= 0) {
+                        addValue(cell, face, own.value(value), own.value(value + 1), own.value(value + 2))
+                    }
+
+                    if (isLit) {
+                        val albedo = surfaceKind(index, face).albedo
+                        addValue(cell, face, received[0] * red(albedo), received[1] * green(albedo), received[2] * blue(albedo))
+                    }
+                }
+            }
+        }
+
+        return result()
+    }
+
+    private val received = FloatArray(3)
 
     private fun surfacesAt(index: Int): Int {
         var surfaces = 0
@@ -391,14 +460,14 @@ class BounceLight(private val grid: VoxelGrid) {
         for (y in 0 until GATHER_SIZE) {
             for (z in 0 until GATHER_SIZE) {
                 for (x in 0 until GATHER_SIZE) {
-                    val index = VoxelGrid.index(VoxelGrid.ORIGIN - 2 + x, VoxelGrid.ORIGIN - 2 + y, VoxelGrid.ORIGIN - 2 + z)
+                    val index = VoxelGrid.index(FIRST + x, FIRST + y, FIRST + z)
 
                     if (!grid.closedToRays.isSolid(index)) {
                         val nearby = surfacesAt(index)
 
                         // things that don't fill their block are lit from everywhere
                         if (nearby != 0 || grid.kind[index] != VoxelKinds.AIR) {
-                            lookAround(index, if (grid.kind[index] == VoxelKinds.AIR) nearby else 0, surfaces, cell)
+                            lookAround(index, if (grid.kind[index] == VoxelKinds.AIR) nearby else 0, surfaces, paths[raySet(x, y, z)], gathered, cell)
                             isGathered[cell] = true
                         }
                     }
@@ -411,7 +480,7 @@ class BounceLight(private val grid: VoxelGrid) {
         return blend(out, isLit)
     }
 
-    private fun lookAround(start: Int, nearby: Int, surfaces: Array<LitSurfaces>, cell: Int) {
+    private fun lookAround(start: Int, nearby: Int, surfaces: Array<LitSurfaces>, paths: Array<Path>, out: FloatArray, cell: Int) {
         var red = 0f
         var green = 0f
         var blue = 0f
@@ -458,9 +527,9 @@ class BounceLight(private val grid: VoxelGrid) {
             }
         }
 
-        gathered[cell * 3] = red / total
-        gathered[cell * 3 + 1] = green / total
-        gathered[cell * 3 + 2] = blue / total
+        out[cell * 3] = red / total
+        out[cell * 3 + 1] = green / total
+        out[cell * 3 + 2] = blue / total
     }
 
     /** Surfaces see what is in front of them, straight ahead the most. In a corner that is worked out for all of them together. */
@@ -480,39 +549,27 @@ class BounceLight(private val grid: VoxelGrid) {
         return weight
     }
 
-    /** Hides the pattern of single rays. Only goes between blocks that are open to each other. */
+    /** Hides the pattern of single rays. */
     private fun blend(out: FloatArray, isLit: BooleanArray): Boolean {
+        blur(gathered, blurred, 1)
+        blur(blurred, gathered, 2)
+
         var isAnyLit = false
         var target = 0
 
-        for (y in 1 until GATHER_SIZE - 1) {
-            for (z in 1 until GATHER_SIZE - 1) {
-                for (x in 1 until GATHER_SIZE - 1) {
+        for (y in 2 until GATHER_SIZE - 2) {
+            for (z in 2 until GATHER_SIZE - 2) {
+                for (x in 2 until GATHER_SIZE - 2) {
                     val cell = (y * GATHER_SIZE + z) * GATHER_SIZE + x
 
                     if (isGathered[cell]) {
-                        val index = VoxelGrid.index(VoxelGrid.ORIGIN - 2 + x, VoxelGrid.ORIGIN - 2 + y, VoxelGrid.ORIGIN - 2 + z)
-                        var red = gathered[cell * 3] * 2
-                        var green = gathered[cell * 3 + 1] * 2
-                        var blue = gathered[cell * 3 + 2] * 2
-                        var weight = 2
-
-                        for (face in 0 until Face.COUNT) {
-                            val next = cell + (Face.y[face] * GATHER_SIZE + Face.z[face]) * GATHER_SIZE + Face.x[face]
-
-                            if (isGathered[next] && !grid.closedToRays.isClosed(index, face)) {
-                                red += gathered[next * 3]
-                                green += gathered[next * 3 + 1]
-                                blue += gathered[next * 3 + 2]
-                                weight++
-                            }
-                        }
-
-                        out[target * 3] = red / weight
-                        out[target * 3 + 1] = green / weight
-                        out[target * 3 + 2] = blue / weight
                         isLit[target] = true
-                        isAnyLit = isAnyLit || red + green + blue > 0f
+
+                        for (channel in 0..2) {
+                            val value = gathered[cell * 3 + channel]
+                            out[target * 3 + channel] = value
+                            isAnyLit = isAnyLit || value > 0f
+                        }
                     }
 
                     target++
@@ -522,9 +579,49 @@ class BounceLight(private val grid: VoxelGrid) {
 
         return isAnyLit
     }
+
+    private val blurred = FloatArray(GATHER_CELLS * 3)
+
+    /** Only goes between blocks that are open to each other. */
+    private fun blur(from: FloatArray, to: FloatArray, margin: Int) {
+        for (y in margin until GATHER_SIZE - margin) {
+            for (z in margin until GATHER_SIZE - margin) {
+                for (x in margin until GATHER_SIZE - margin) {
+                    val cell = (y * GATHER_SIZE + z) * GATHER_SIZE + x
+
+                    if (!isGathered[cell]) {
+                        continue
+                    }
+
+                    val index = VoxelGrid.index(FIRST + x, FIRST + y, FIRST + z)
+                    var red = from[cell * 3]
+                    var green = from[cell * 3 + 1]
+                    var blue = from[cell * 3 + 2]
+                    var weight = 1
+
+                    for (face in 0 until Face.COUNT) {
+                        val next = cell + (Face.y[face] * GATHER_SIZE + Face.z[face]) * GATHER_SIZE + Face.x[face]
+
+                        if (isGathered[next] && !grid.closedToRays.isClosed(index, face)) {
+                            red += from[next * 3]
+                            green += from[next * 3 + 1]
+                            blue += from[next * 3 + 2]
+                            weight++
+                        }
+                    }
+
+                    to[cell * 3] = red / weight
+                    to[cell * 3 + 1] = green / weight
+                    to[cell * 3 + 2] = blue / weight
+                }
+            }
+        }
+    }
 }
 
-private const val GATHER_SIZE = RoundLight.SIZE + 2
+/** Two more on each side than in the result, one for each time that it is blurred. */
+private const val GATHER_SIZE = BounceLight.SIZE + 4
+private const val FIRST = VoxelGrid.ORIGIN - 3
 private const val GATHER_CELLS = GATHER_SIZE * GATHER_SIZE * GATHER_SIZE
 
 /** A light at a place relative to the section that is being solved. */

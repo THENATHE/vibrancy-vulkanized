@@ -4,7 +4,7 @@ package com.thenathe.vibrancyvulkanized.ambient
 object SodiumShaderPatch {
     fun vertex(source: String): String? = source
         .insertAfter("#include <sodium:chunk_vertex.glsl>", "\n#include <vibrancy:ambient_vertex.glsl>")
-        ?.replaceOnce("texture(u_LightTex, _vert_tex_light_coord)", "vec4(1.0)")
+        ?.replaceOnce("texture(u_LightTex, _vert_tex_light_coord)", "takeLight(texture(u_LightTex, _vert_tex_light_coord))")
         ?.replaceOnce("gl_Position =", "passAmbientLight(position, u_RegionOffset);\n    gl_Position =")
 
     fun fragment(source: String): String? = source

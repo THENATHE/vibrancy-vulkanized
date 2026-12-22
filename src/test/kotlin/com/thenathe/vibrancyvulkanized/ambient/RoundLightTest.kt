@@ -36,7 +36,7 @@ class RoundLightTest {
             for (z in -8..24) {
                 fun brightness(level: Float) = level / 15 / (4 - level / 5)
                 game += brightness(max(0, 14 - abs(x - 8) - abs(z - 8)).toFloat())
-                smoothed += brightness(world.blockLight(x, 0, z))
+                smoothed += brightness(AmbientSampler.shapeBlockLevel(world.blockLight(x, 0, z) / 15) * 15)
             }
         }
 

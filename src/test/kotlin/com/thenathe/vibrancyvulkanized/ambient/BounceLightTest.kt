@@ -78,6 +78,9 @@ class BounceLightTest {
         // the ceiling sees the sunlit floor, which can't see itself
         val inside = world.bounce(5, 3, 7)
         assertTrue(inside > 0.01f, "$inside")
+        // and passes some of it back to the rest of the floor
+        val floor = world.bounce(5, 0, 7)
+        assertTrue(floor > 0f && floor < inside, "$floor")
 
         // and stops when the doorway is closed
         world.fill(1..1, 0..2, 6..8, TestWorld.STONE)

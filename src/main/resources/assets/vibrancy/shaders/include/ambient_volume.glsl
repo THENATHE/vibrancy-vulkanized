@@ -5,6 +5,7 @@ layout(std140) uniform u_Ambient {
 
 // same as in AmbientAtlas and AmbientTile
 const vec3 AMBIENT_TABLE = vec3(16.0, 12.0, 16.0);
-const float AMBIENT_GRID = 18.0;
-const float AMBIENT_LAYERS_PER_ROW = 6.0;
-const vec2 AMBIENT_TILE = vec2(108.0, 54.0);
+const float AMBIENT_GRID = 20.0;
+const float AMBIENT_MARGIN = 2.0;
+const float AMBIENT_LAYERS_PER_ROW = 5.0;
+const vec2 AMBIENT_TILE = vec2(100.0, 80.0);

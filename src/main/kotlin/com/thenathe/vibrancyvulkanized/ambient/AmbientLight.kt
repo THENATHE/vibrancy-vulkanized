@@ -19,6 +19,7 @@ import net.minecraft.util.LightCoordsUtil
 import net.typho.vibrancy.BlockLightType
 import net.typho.vibrancy.SkyLight
 import net.typho.vibrancy.Vibrancy
+import org.joml.Vector3f
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -41,8 +42,11 @@ object AmbientLight {
     private const val LEVELS_END = RADIUS * 16f
     private const val BOUNCE_END = RADIUS * 16f
     private const val FADE_LENGTH = 16f
-    /** Makes up for the light that would have bounced more than once. */
-    private const val BOUNCE_GAIN = 2f
+    /** Bounced light is weak next to the game's own. This makes up for that. */
+    private const val BOUNCE_GAIN = 4.5f
+
+    /** What the sun adds is small only because the game already draws lit ground at full brightness. Its bounce is not. */
+    private const val SUN_GAIN = 8f
 
     private const val SNAPSHOT_NANOSECONDS = 700_000L
     private const val UPLOADS_PER_FRAME = 24
@@ -192,7 +196,7 @@ object AmbientLight {
         }
 
         val direction = SkyLight.lightDirection
-        val color = SkyLight.lightColor
+        val color = Vector3f(SkyLight.lightColor).mul(SUN_GAIN)
         val old = options?.sun
 
         if (old != null) {
@@ -455,7 +459,7 @@ object AmbientLight {
                 val weight = AmbientSampler.sample(levels, localX, localY, localZ, sampled)
 
                 if (weight > 0.05f) {
-                    block += (sampled[0] * 240f - block) * section.strength
+                    block += (AmbientSampler.shapeBlockLevel(sampled[0]) * 240f - block) * section.strength
                     sky += (sampled[1] * 240f - sky) * section.strength
                 }
             }

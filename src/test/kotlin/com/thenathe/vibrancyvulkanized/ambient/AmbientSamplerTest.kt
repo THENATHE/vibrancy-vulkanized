@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 class AmbientSamplerTest {
     private fun tile(vararg cells: Pair<Triple<Int, Int, Int>, Int>) = AmbientTile.write { tile ->
         for ((cell, value) in cells) {
-            val index = AmbientTile.index(cell.first + 1, cell.second + 1, cell.third + 1)
+            val index = AmbientTile.index(cell.first + AmbientTile.MARGIN, cell.second + AmbientTile.MARGIN, cell.third + AmbientTile.MARGIN)
             tile[index] = value.toByte()
             tile[index + 3] = -1
         }

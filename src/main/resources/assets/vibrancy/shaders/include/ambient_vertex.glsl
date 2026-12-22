@@ -3,7 +3,11 @@
 
 layout(location = 4) out vec3 v_AmbientPosition; // relative to the section
 layout(location = 5) out vec3 v_AmbientView; // relative to the camera
-layout(location = 6) out vec2 v_AmbientCoord; // the game's own light
+#ifdef SMOOTH_LIGHT
+layout(location = 6) out vec2 v_AmbientCoord; // the game's own light, looked up per pixel
+#else
+layout(location = 6) out vec3 v_AmbientLight; // the game's own light, the way the game does it
+#endif
 layout(location = 7) flat out vec3 v_AmbientTile; // first texel of the section's tile, z: strength
 
 uniform sampler2D u_AmbientTable;
@@ -16,6 +20,16 @@ void passAmbientLight(vec3 viewPosition, vec3 regionOffset) {
 
     v_AmbientPosition = _vert_position;
     v_AmbientView = viewPosition;
+#ifdef SMOOTH_LIGHT
     v_AmbientCoord = _vert_tex_light_coord;
+#endif
     v_AmbientTile = vec3(floor(entry.xy * 255.0 + 0.5) * AMBIENT_TILE, entry.z);
+}
+
+// Keeps the light that Sodium would multiply its color by for the fragment shader
+vec4 takeLight(vec4 light) {
+#ifndef SMOOTH_LIGHT
+    v_AmbientLight = light.rgb;
+#endif
+    return vec4(1.0);
 }

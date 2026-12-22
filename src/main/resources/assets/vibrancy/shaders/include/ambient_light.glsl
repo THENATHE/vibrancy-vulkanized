@@ -5,12 +5,15 @@
 
 layout(location = 4) in vec3 v_AmbientPosition;
 layout(location = 5) in vec3 v_AmbientView;
+#ifdef SMOOTH_LIGHT
 layout(location = 6) in vec2 v_AmbientCoord;
+#else
+layout(location = 6) in vec3 v_AmbientLight;
+#endif
 layout(location = 7) flat in vec3 v_AmbientTile;
 
-uniform sampler2D u_LightTex;
-
 #ifdef SMOOTH_LIGHT
+uniform sampler2D u_LightTex;
 uniform sampler2D u_AmbientLevels;
 #endif
 #ifdef BOUNCED_LIGHT
@@ -24,7 +27,7 @@ vec4 sampleAmbientLayer(sampler2D volume, vec2 texel, float layer) {
 
 // Blocks without a value are black with an alpha of 0, dividing by it leaves them out of the filter
 vec4 sampleAmbient(sampler2D volume, vec3 position) {
-    vec3 texel = clamp(position + 1.0, 0.5, AMBIENT_GRID - 0.5);
+    vec3 texel = clamp(position + AMBIENT_MARGIN, 0.5, AMBIENT_GRID - 0.5);
     float layer = texel.z - 0.5;
     float base = floor(layer);
     vec4 value = mix(
@@ -35,9 +38,34 @@ vec4 sampleAmbient(sampler2D volume, vec3 position) {
     return value.a > 0.02 ? vec4(value.rgb / value.a, 1.0) : vec4(0.0);
 }
 
-vec3 ambientLight() {
+#ifdef SMOOTH_LIGHT
+// The game's light with a round falloff that is steep near lamps, and brighter on surfaces that face them. Both keep the
+// average brightness of a lit place where it was.
+vec3 smoothLight(vec3 position, vec3 normal, float strength) {
     vec2 coord = v_AmbientCoord;
+    vec4 levels = sampleAmbient(u_AmbientLevels, position);
+    strength *= levels.a;
 
+    // only blocks that glow themselves are at full strength
+    float blockStrength = coord.x > 247.0 / 256.0 ? 0.0 : strength;
+    coord = mix(coord, levels.xy * (240.0 / 256.0) + 8.0 / 256.0, vec2(blockStrength, strength));
+
+    vec3 light = textureLod(u_LightTex, coord, 0.0).rgb;
+
+    if (blockStrength > 0.0) {
+        vec3 withoutLamps = textureLod(u_LightTex, vec2(8.0 / 256.0, coord.y), 0.0).rgb;
+        vec4 ahead = sampleAmbient(u_AmbientLevels, position + normal * 0.9);
+        float towardsLight = ahead.a > 0.0 ? clamp((ahead.x - levels.x) * 14.0, -1.0, 1.0) : 0.0;
+        // same as in AmbientSampler
+        float gain = (0.6 + 1.6 * levels.x * levels.x * levels.x) * (1.0 + 0.4 * towardsLight);
+        light = withoutLamps + (light - withoutLamps) * mix(1.0, gain, blockStrength);
+    }
+
+    return light;
+}
+#endif
+
+vec3 ambientLight() {
     // half a block in front of the surface is the middle of the block its light comes from
     vec3 normal = faceNormal(dFdx(v_AmbientView), dFdy(v_AmbientView), v_AmbientView);
     vec3 position = v_AmbientPosition + normal * 0.5;
@@ -47,25 +75,18 @@ vec3 ambientLight() {
     float strength = v_AmbientTile.z;
 
 #ifdef SMOOTH_LIGHT
-    float levelStrength = strength * clamp((u_AmbientRange.x - reach) * u_AmbientRange.z, 0.0, 1.0);
-
-    if (levelStrength > 0.0) {
-        vec4 levels = sampleAmbient(u_AmbientLevels, position);
-        vec2 smoothed = levels.xy * (240.0 / 256.0) + 8.0 / 256.0;
-        // only blocks that glow themselves are at full strength
-        coord.x = mix(coord.x, smoothed.x, coord.x > 247.0 / 256.0 ? 0.0 : levelStrength * levels.a);
-        coord.y = mix(coord.y, smoothed.y, levelStrength * levels.a);
-    }
+    vec3 light = smoothLight(position, normal, strength * clamp((u_AmbientRange.x - reach) * u_AmbientRange.z, 0.0, 1.0));
+#else
+    vec3 light = v_AmbientLight;
 #endif
-
-    vec3 light = textureLod(u_LightTex, coord, 0.0).rgb;
 
 #ifdef BOUNCED_LIGHT
     float bounceStrength = strength * clamp((u_AmbientRange.y - reach) * u_AmbientRange.z, 0.0, 1.0) * u_AmbientOrigin.w;
 
     if (bounceStrength > 0.0) {
-        // fills in what is dark, and leaves what is already bright
-        light += sampleAmbient(u_AmbientBounce, position).rgb * bounceStrength * (1.0 - light);
+        // fills in what is dark, and leaves what is already bright. The same for all channels, or warm light would turn green
+        float darkness = max(1.0 - max(light.r, max(light.g, light.b)), 0.0);
+        light += sampleAmbient(u_AmbientBounce, position).rgb * bounceStrength * darkness;
     }
 #endif
 

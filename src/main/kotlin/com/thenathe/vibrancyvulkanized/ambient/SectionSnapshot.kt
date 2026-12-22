@@ -100,13 +100,24 @@ class BlockKindReader(private val kinds: VoxelKinds) {
             if (block is LeavesBlock) VoxelKind.ALL_CLOSED else closedToLight,
             if (closedToLight == VoxelKind.ALL_CLOSED) 0 else (state.lightDampening - 1).coerceAtLeast(0),
             state.lightEmission,
-            state.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col,
+            surfaceColor(state),
             if (block is BeaconBeamBlock) block.color and 0xFFFFFF else 0xFFFFFF,
             (subtle[state]?.color ?: 0) and 0xFFFFFF,
             raytraced[state]?.let {
                 VoxelLight(it.color.x(), it.color.y(), it.color.z(), it.radius, it.offset.x(), it.offset.y(), it.offset.z())
             }
         )
+    }
+
+    /** Colours on maps are stronger than the textures they stand for. */
+    private fun surfaceColor(state: BlockState): Int {
+        val color = state.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col
+        val red = color shr 16 and 0xFF
+        val green = color shr 8 and 0xFF
+        val blue = color and 0xFF
+        val grey = (red * 0.3f + green * 0.59f + blue * 0.11f) * 0.4f
+
+        return ((red * 0.6f + grey).toInt() shl 16) or ((green * 0.6f + grey).toInt() shl 8) or (blue * 0.6f + grey).toInt()
     }
 
     /** The same rules as in the game's light engine, one side at a time. */

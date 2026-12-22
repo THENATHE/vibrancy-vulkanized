@@ -12,8 +12,11 @@ import it.unimi.dsi.fastutil.ints.IntArrayList
  */
 class RoundLight(private val grid: VoxelGrid) {
     companion object {
-        const val SIZE = 18
+        const val SIZE = AmbientTile.SIZE
         const val CELLS = SIZE * SIZE * SIZE
+
+        /** Where the result starts in the grid. */
+        private const val FIRST = VoxelGrid.ORIGIN - AmbientTile.MARGIN
 
         /** Levels are counted in hundredths. */
         const val UNITS = 100
@@ -22,12 +25,12 @@ class RoundLight(private val grid: VoxelGrid) {
          * What a step along an axis costs. At one level the lit part of a floor would be a third larger than the game's, with
          * this it is as large, and as bright on average.
          */
-        const val STEP = 118
+        const val STEP = 115
 
         private const val MAX_LEVEL = 15 * UNITS
         private const val BUCKET = 64
         /** Everything the result can depend on is within this many blocks of the section, at 15 levels and [STEP] each. */
-        private const val REACH = 14
+        private const val REACH = 15
 
         private class Move(val offset: Int, val cost: Int, val ways: Array<IntArray>)
 
@@ -199,7 +202,7 @@ class RoundLight(private val grid: VoxelGrid) {
 
     /** How far a coordinate is from the blocks that [write] reads. */
     private fun outside(coordinate: Int) =
-        maxOf(VoxelGrid.ORIGIN - 2 - coordinate, coordinate - (VoxelGrid.ORIGIN + 17), 0)
+        maxOf(FIRST - 1 - coordinate, coordinate - (FIRST + SIZE), 0)
 
     /** Each block is blended with the ones it is open to. That rounds off the tips of lights and the seams between them. */
     private fun write(out: ByteArray) {
@@ -208,7 +211,7 @@ class RoundLight(private val grid: VoxelGrid) {
 
         for (y in 0 until SIZE) {
             for (z in 0 until SIZE) {
-                var index = VoxelGrid.index(VoxelGrid.ORIGIN - 1, VoxelGrid.ORIGIN - 1 + y, VoxelGrid.ORIGIN - 1 + z)
+                var index = VoxelGrid.index(FIRST, FIRST + y, FIRST + z)
 
                 for (x in 0 until SIZE) {
                     if (closed.isSolid(index)) {

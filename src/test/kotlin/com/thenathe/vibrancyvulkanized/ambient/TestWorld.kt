@@ -96,7 +96,7 @@ class TestWorld(private val sectionsX: IntRange = -2..2, private val sectionsY: 
 
     private fun readFrom(tiles: Map<Long, ByteArray>, sectionX: Int, sectionY: Int, sectionZ: Int, x: Int, y: Int, z: Int, channel: Int): Float {
         val tile = tiles[SectionPos.asLong(sectionX, sectionY, sectionZ)] ?: return 0f
-        val index = AmbientTile.index(x - sectionX * 16 + 1, y - sectionY * 16 + 1, z - sectionZ * 16 + 1)
+        val index = AmbientTile.index(x - sectionX * 16 + AmbientTile.MARGIN, y - sectionY * 16 + AmbientTile.MARGIN, z - sectionZ * 16 + AmbientTile.MARGIN)
         return (tile[index + channel].toInt() and 0xFF) / 255f
     }
 }

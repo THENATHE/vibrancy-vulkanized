@@ -9,12 +9,12 @@ object AmbientSampler {
      * Returns how much of the surroundings had one, and leaves [out] alone if that is nothing.
      */
     fun sample(tile: ByteArray, x: Float, y: Float, z: Float, out: FloatArray): Float {
-        val gridX = (x + 0.5f).coerceIn(0f, RoundLight.SIZE - 1f)
-        val gridY = (y + 0.5f).coerceIn(0f, RoundLight.SIZE - 1f)
-        val gridZ = (z + 0.5f).coerceIn(0f, RoundLight.SIZE - 1f)
-        val baseX = floor(gridX).toInt().coerceAtMost(RoundLight.SIZE - 2)
-        val baseY = floor(gridY).toInt().coerceAtMost(RoundLight.SIZE - 2)
-        val baseZ = floor(gridZ).toInt().coerceAtMost(RoundLight.SIZE - 2)
+        val gridX = (x + AmbientTile.MARGIN - 0.5f).coerceIn(0f, AmbientTile.SIZE - 1f)
+        val gridY = (y + AmbientTile.MARGIN - 0.5f).coerceIn(0f, AmbientTile.SIZE - 1f)
+        val gridZ = (z + AmbientTile.MARGIN - 0.5f).coerceIn(0f, AmbientTile.SIZE - 1f)
+        val baseX = floor(gridX).toInt().coerceAtMost(AmbientTile.SIZE - 2)
+        val baseY = floor(gridY).toInt().coerceAtMost(AmbientTile.SIZE - 2)
+        val baseZ = floor(gridZ).toInt().coerceAtMost(AmbientTile.SIZE - 2)
         var red = 0f
         var green = 0f
         var blue = 0f
@@ -55,6 +55,13 @@ object AmbientSampler {
         }
 
         return false
+    }
+
+    /** Block light with the falloff that the shader gives it. Levels go from 0 to 1. */
+    fun shapeBlockLevel(level: Float): Float {
+        val brightness = level / (4 - 3 * level)
+        val target = (brightness * (0.6f + 1.6f * level * level * level)).coerceAtMost(1f)
+        return 4 * target / (1 + 3 * target)
     }
 
     /** The light level that is brighter by [brightness] in the game's lightmap. Levels go from 0 to 1. */
