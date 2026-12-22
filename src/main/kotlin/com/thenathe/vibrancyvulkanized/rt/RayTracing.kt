@@ -19,7 +19,7 @@ object RayTracing {
     private var hasReportedUnavailable = false
 
     /**
-     * Why ray tracing was given up although the device supports it, or null. Turning [VibrancySettings.rayTracingEnabled]
+     * Why ray tracing was given up although the device supports it, or null. Turning [VibrancySettings.hardwareRayTracing]
      * off and on again gives it another try.
      */
     @JvmStatic
@@ -44,7 +44,7 @@ object RayTracing {
 
     /** Follows the setting. Null when shadow maps should be used. */
     fun provider(): LightShadowProvider? {
-        if (!VibrancySettings.rayTracingEnabled) {
+        if (!VibrancySettings.hardwareRayTracing) {
             failure = null
             hasReportedUnavailable = false
             close()
@@ -75,7 +75,7 @@ object RayTracing {
         }
     }
 
-    /** Runs [action], and goes back to shadow maps if that doesn't work. */
+    /** Prepares the frame, and goes back to shadow maps if that fails. */
     fun update(lights: List<RaytracedLight>, visible: List<RaytracedLight>, frame: LightFrame) {
         try {
             active?.update(lights, visible, frame)

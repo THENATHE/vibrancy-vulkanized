@@ -25,9 +25,6 @@ object VibrancySettings {
     var specularStrength = 1f
     @JvmField
     var flickerStrength = 1f
-    /** Terrain shadows of block lights from ray tracing in place of shadow maps, where [com.thenathe.vibrancyvulkanized.rt.RayTracing] can. */
-    @JvmField
-    var rayTracingEnabled = false
 
     @JvmField
     var entityShadowsEnabled = true
@@ -56,4 +53,8 @@ object VibrancySettings {
     /** How far from the camera, in blocks, entities cast sky light shadows. */
     @JvmField
     var skyLightEntityShadowDistance = 64
+
+    /** Only a wish, the device may not be able to. */
+    @JvmField
+    var hardwareRayTracing = false
 }

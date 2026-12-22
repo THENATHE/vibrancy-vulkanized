@@ -52,7 +52,7 @@ public final class RayTracingQa implements FabricClientGameTest {
             checks.put("device", context.computeOnClient(client -> RenderSystem.getDevice().getDeviceInfo().toString()));
             checks.put("ray tracing available", context.computeOnClient(client -> RayTracing.isAvailable()));
             checks.put("reason", context.<String, RuntimeException>computeOnClient(client -> "" + RayTracing.unavailableReason()));
-            check("off by default", !VibrancySettings.rayTracingEnabled, "");
+            check("off by default", !VibrancySettings.hardwareRayTracing, "");
             enter(scenario);
 
             switch (scenario) {
@@ -197,7 +197,7 @@ public final class RayTracingQa implements FabricClientGameTest {
 
         for (int i = 0; i < 20; i++) {
             boolean on = i % 2 == 0;
-            context.runOnClient(client -> VibrancySettings.rayTracingEnabled = on);
+            context.runOnClient(client -> VibrancySettings.hardwareRayTracing = on);
             context.waitTicks(i % 5);
         }
 
@@ -205,7 +205,7 @@ public final class RayTracingQa implements FabricClientGameTest {
         check("traces again after toggling", allRayTraced(), describe());
         picture("toggled-traced");
         // the first frames after turning it off, which must not be without light
-        context.runOnClient(client -> VibrancySettings.rayTracingEnabled = false);
+        context.runOnClient(client -> VibrancySettings.hardwareRayTracing = false);
         context.waitTicks(1);
         picture("toggled-first-frame-of-maps");
         check("everything has a shadow map at once", context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
@@ -364,7 +364,7 @@ public final class RayTracingQa implements FabricClientGameTest {
         command("setblock 0 -59 5 stone");
         context.waitTicks(10);
         check("a failure is reported", RayTracing.getFailure() != null, "");
-        check("a failure turns ray tracing off", !RayTracing.isActive() && VibrancySettings.rayTracingEnabled, "");
+        check("a failure turns ray tracing off", !RayTracing.isActive() && VibrancySettings.hardwareRayTracing, "");
         check("lights are drawn after a failure", BlockLightRenderer.INSTANCE.getRendered() > 0, BlockLightRenderer.INSTANCE.getRendered());
         picture("failed-maps");
         rayTracing(false);
@@ -384,7 +384,7 @@ public final class RayTracingQa implements FabricClientGameTest {
         check("not available", !context.computeOnClient(client -> RayTracing.isAvailable()), "");
         shapes();
         picture("setting-off");
-        context.runOnClient(client -> VibrancySettings.rayTracingEnabled = true);
+        context.runOnClient(client -> VibrancySettings.hardwareRayTracing = true);
         context.waitTicks(20);
         picture("setting-on");
         check("shadow maps are used", !RayTracing.isActive() && BlockLightRenderer.INSTANCE.getRendered() == 3, BlockLightRenderer.INSTANCE.getRendered());
@@ -451,7 +451,7 @@ public final class RayTracingQa implements FabricClientGameTest {
     }
 
     private void rayTracing(boolean on) {
-        context.runOnClient(client -> VibrancySettings.rayTracingEnabled = on);
+        context.runOnClient(client -> VibrancySettings.hardwareRayTracing = on);
         context.waitTicks(10);
 
         if (on) {
@@ -462,7 +462,7 @@ public final class RayTracingQa implements FabricClientGameTest {
     private void settle() {
         context.waitTicks(5);
 
-        if (VibrancySettings.rayTracingEnabled) {
+        if (VibrancySettings.hardwareRayTracing) {
             context.waitFor(client -> RayTracing.isSettled(), 600);
         }
 
