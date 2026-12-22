@@ -156,7 +156,8 @@ class SettingsList(minecraft: Minecraft, width: Int, private val draft: Settings
         }
 
         override fun updateMessage() {
-            message = CommonComponents.optionNameValue(setting.label, setting.describe(draft[setting]))
+            // assigning to message would go past this and leave the slider without a text while it is inactive
+            setMessage(CommonComponents.optionNameValue(setting.label, setting.describe(draft[setting])))
         }
 
         override fun applyValue() {
