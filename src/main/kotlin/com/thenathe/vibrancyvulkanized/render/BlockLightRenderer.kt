@@ -107,12 +107,14 @@ object BlockLightRenderer {
         }
     }
 
-    fun render(pass: RenderPass, frame: LightFrame) {
-        rendered = 0
+    fun render(pass: RenderPass, frame: LightFrame, translucent: Boolean) {
+        if (!translucent) {
+            rendered = 0
+        }
 
-        val lights = visible.filter { shadows.isReady(it) }
+        val lights = visible.filter { shadows.isReady(it) && (!translucent || it.hasTranslucentDraws) }
 
-        if (lights.isEmpty() || !LightPipelines.use(pass, LightPipelines.blockLight(shadows))) {
+        if (lights.isEmpty() || !LightPipelines.use(pass, LightPipelines.blockLight(shadows, translucent = translucent))) {
             return
         }
 
@@ -123,7 +125,7 @@ object BlockLightRenderer {
             // the game only animates sprites that are on screen in one of its own atlases
             light.animatedTextures.forEach { SpriteUtil.INSTANCE.markSpriteActive(it) }
 
-            if (light.render(pass, frame)) {
+            if (light.render(pass, frame, translucent) && !translucent) {
                 rendered++
             }
         }
@@ -131,12 +133,12 @@ object BlockLightRenderer {
         pass.disableScissor()
     }
 
-    fun renderEntities(pass: RenderPass, frame: LightFrame) {
-        if (EntityGeometry.entries.none { it.isVisible }) {
+    fun renderEntities(pass: RenderPass, frame: LightFrame, translucent: Boolean) {
+        if (EntityGeometry.entries.none { it.isVisible && it.hasDraws(translucent) }) {
             return
         }
 
-        visible.filter { shadows.isReady(it) }.forEach { it.renderDynamic(pass, frame) }
+        visible.filter { shadows.isReady(it) }.forEach { it.renderDynamic(pass, frame, translucent) }
         pass.disableScissor()
     }
 

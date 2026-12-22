@@ -18,7 +18,7 @@ interface LightShadowProvider : AutoCloseable {
     val bindGroupLayout: BindGroupLayout
 
     /**
-     * Whether the shader has the `u_ShadowData` push constant, which [writeShadowData] fills. The light uses 48 of the 128
+     * Whether the shader has the `u_ShadowData` push constant, which [writeShadowData] fills. The light uses 64 of the 128
      * bytes that every device has.
      */
     val hasShadowData: Boolean

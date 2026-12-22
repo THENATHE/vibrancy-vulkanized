@@ -1,5 +1,6 @@
 package com.thenathe.vibrancyvulkanized.render
 
+import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import org.joml.Matrix4fc
@@ -21,4 +22,9 @@ class LightFrame(
     val gameTime: Long,
     @JvmField
     val partialTick: Float
-)
+) {
+    private val time = System.currentTimeMillis()
+
+    /** Sodium counts the times its sections were built at from here, see `section_fade.glsl`. */
+    fun ageOf(region: RenderRegion) = (time - region.creationTime).toFloat()
+}

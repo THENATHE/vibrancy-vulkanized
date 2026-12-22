@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.thenathe.vibrancyvulkanized.render.WaterTransmission;
 import kotlin.collections.CollectionsKt;
 import kotlin.text.StringsKt;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
@@ -89,6 +90,10 @@ public class AtlasManagerMixin {
                             if (mainSprite == null) {
                                 LOGGER.error("(Vibrancy) Sprite {} does not exist in atlas {}", sprite.name(), mainAtlasId);
                             } else {
+                                if (type.equals("transmission") && WaterTransmission.INSTANCE.isWater(sprite.name())) {
+                                    WaterTransmission.INSTANCE.soften(((SpriteContentsAccessor) sprite).vibrancy$originalImage());
+                                }
+
                                 map.put(sprite.name(), TextureAtlasSpriteAccessor.init(
                                         pending.entry().atlas().location(),
                                         sprite,

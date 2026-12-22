@@ -3,6 +3,7 @@
 
 #include <sodium:globals.glsl>
 #include <vibrancy:light_fog.glsl>
+#include <vibrancy:water_mask.glsl>
 
 layout(push_constant) uniform SubtleLight {
     vec4 u_Origin;
@@ -13,6 +14,7 @@ layout(location = 0) in vec3 v_Position;
 layout(location = 1) in vec3 v_ViewPosition;
 layout(location = 2) in vec2 v_TexCoord;
 layout(location = 3) in vec4 v_Color;
+layout(location = 4) in float v_Fade;
 
 uniform sampler2D u_BlockTex;
 uniform sampler2D u_LightTex;
@@ -39,6 +41,11 @@ vec3 sampleLight(vec3 position) {
 
 void main() {
     vec4 color = texture(u_BlockTex, v_TexCoord) * v_Color;
+
+    if (isInWaterMask()) {
+        discard;
+    }
+
     vec3 light = sampleLight(v_Position) * 4.0 /* TODO */ * u_Origin.w;
-    fragColor = vec4(color.rgb * light * color.a * lightFogFade(v_ViewPosition), 0.0);
+    fragColor = vec4(color.rgb * light * color.a * lightFogFade(v_ViewPosition) * v_Fade, 0.0);
 }

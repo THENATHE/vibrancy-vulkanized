@@ -67,6 +67,13 @@ public final class VibrancyQa implements FabricClientGameTest {
                 bench();
             } else if (scenario.equals("travel")) {
                 travel();
+            } else if (scenario.equals("surfaces")) {
+                surfaces("");
+                improvedTransparency(true);
+                surfaces("-improved");
+                improvedTransparency(false);
+                noon();
+                fog();
             } else {
                 blockLights();
                 tint();
@@ -370,6 +377,83 @@ public final class VibrancyQa implements FabricClientGameTest {
         picture("debug-screen");
         context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
         command("gamemode spectator @a");
+    }
+
+    private void improvedTransparency(boolean enabled) {
+        context.runOnClient(client -> client.options.improvedTransparency().set(enabled));
+        context.waitTicks(20);
+        game.getConnection().waitForChunksRender();
+    }
+
+    /** Light on and through water, glass and translucent entities. */
+    private void surfaces(String suffix) {
+        command("time set midnight");
+        clear();
+        command("fill -8 -61 2 8 -64 14 sand");
+        command("fill -7 -61 3 7 -63 13 water");
+        command("fill -8 -60 14 8 -56 14 white_concrete");
+        command("setblock 0 -57 8 lantern[hanging=true]");
+        command("setblock 0 -56 8 stone");
+        stand(0.5, -56, -1.5, 0, 35);
+        both("lake-night" + suffix);
+        command("setblock 0 -57 8 air");
+        command("setblock 0 -56 8 air");
+        command("setblock -3 -63 7 sea_lantern");
+        command("time set 4000");
+        both("lake-day" + suffix);
+        command("fill -8 -61 2 8 -64 14 dirt");
+
+        command("time set midnight");
+        clear();
+        command("fill -8 -60 12 8 -55 12 white_concrete");
+        command("setblock 0 -60 5 torch");
+        command("fill -5 -60 8 -3 -58 8 red_stained_glass");
+        command("fill -2 -60 3 -1 -59 3 light_blue_stained_glass");
+        command("fill 2 -60 3 3 -59 3 yellow_stained_glass_pane");
+        command("summon slime 4.5 -60 8 {NoAI:1b,Size:2,Rotation:[180f,0f]}");
+        command("summon oak_boat 0 -60 9 {Rotation:[90f,0f]}");
+        stand(0.5, -57, -2.5, 0, 22);
+        both("glass" + suffix);
+        command("kill @e[type=!player]");
+    }
+
+    /** Pale blocks in full sunlight, and entities next to them. */
+    private void noon() {
+        clear();
+        command("fill -8 -61 0 -4 -61 14 sand");
+        command("fill -3 -61 0 0 -61 14 smooth_stone");
+        command("fill 1 -61 0 4 -61 14 grass_block");
+        command("fill 5 -61 0 8 -61 14 white_concrete");
+        command("fill -6 -60 9 -6 -58 9 sandstone");
+        command("fill -2 -60 9 -2 -58 9 stone_bricks");
+        command("fill 2 -60 9 2 -58 9 oak_log");
+        command("fill 6 -60 9 6 -58 9 quartz_block");
+        command("fill -8 -56 11 8 -56 14 oak_planks");
+        command("summon cow -4 -60 6 {NoAI:1b,Rotation:[120f,0f]}");
+        command("summon armor_stand 0.5 -60 6 {NoGravity:1b,ShowArms:1b,Rotation:[200f,0f],equipment:{chest:{id:\"iron_chestplate\"},head:{id:\"diamond_helmet\"}}}");
+        command("summon slime 4 -60 6 {NoAI:1b,Size:2,Rotation:[180f,0f]}");
+        command("summon cow 4 -60 13 {NoAI:1b,Rotation:[120f,0f]}");
+        stand(0.5, -55.5, -3.5, 0, 32);
+        command("time set noon");
+        both("noon");
+        command("time set 3000");
+        both("morning");
+        command("kill @e[type=!player]");
+    }
+
+    /** Lights further away than the fog. */
+    private void fog() {
+        command("time set midnight");
+        clear();
+
+        for (int z = 4; z <= 60; z += 8) {
+            command("setblock 0 -60 %d torch".formatted(z));
+            command("setblock 3 -60 %d stone".formatted(z + 1));
+        }
+
+        stand(0.5, -56, 0.5, 0, 10);
+        both("fog");
+        command("fill -30 -60 -12 30 -53 62 air");
     }
 
     private void clear() {

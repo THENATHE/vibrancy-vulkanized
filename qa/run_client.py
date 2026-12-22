@@ -83,7 +83,7 @@ mods = [PROJECT / "build/qa/vibrancy-vulkanized-clientqa-1.jar",
         artifact("net.fabricmc.fabric-api", "fabric-api", "0.169.2+26.4"),
         artifact("net.fabricmc.fabric-api", "fabric-client-gametest-api-v1", "6.0.25+fae1020b72"),
         kotlin,
-        PROJECT.parent / "vibrancy-vulkanized-ref/jars/sodium-fabric-0.9.4+mc26.4.jar",
+        artifact("net.caffeinemc", "sodium-fabric", "0.9.4+mc26.4"),
         Path(args.mod_jar)]
 mods += [Path(extra) for extra in args.extra_jar]
 for mod in mods:

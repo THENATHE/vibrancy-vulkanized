@@ -19,6 +19,7 @@
     "collection.RenderRegionAccessor",
     "collection.SodiumWorldRendererAccessor",
     "debug.DebugScreenOverlayMixin",
+    "render.LevelRendererMixin",
     "render.LightmapRenderStateExtractorMixin",
     "render.RenderPipelinesMixin",
     "render.RenderSectionManagerAccessor",

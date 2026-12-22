@@ -10,11 +10,13 @@ import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.LightPipelines
 import com.thenathe.vibrancyvulkanized.render.PushConstants
 import com.thenathe.vibrancyvulkanized.render.ScissorRect
+import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
+import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
@@ -87,11 +89,15 @@ open class RaytracedLight(
     private class RegionDraws(
         val region: RenderRegion,
         val version: Int,
-        val list: DrawList?
+        val solid: DrawList?,
+        val translucent: DrawList?
     )
 
     private fun closeDraws() {
-        draws.forEach { it.list?.close() }
+        draws.forEach {
+            it.solid?.close()
+            it.translucent?.close()
+        }
         draws.clear()
     }
 
@@ -165,22 +171,36 @@ open class RaytracedLight(
         closeDraws()
 
         sections.forEach { (region, sections) ->
-            for (pass in Vibrancy.solidPasses) {
-                val storage = region.getStorage(pass) ?: continue
+            // faces pointing away from the light can't be lit, unless it shines through them
+            val solid = collectDraws(region, sections, Vibrancy.solidPasses) {
+                DefaultChunkRenderer.getVisibleFaces(pos.x, pos.y, pos.z, it.chunkX, it.chunkY, it.chunkZ)
+            }
+            val translucent = collectDraws(region, sections, Vibrancy.translucentPasses) { ModelQuadFacing.ALL }
 
-                for (section in sections) {
-                    val pMeshData = storage.getDataPointer(section.sectionIndex)
-                    // faces pointing away from the light can't be lit
-                    val mask = SectionRenderDataUnsafe.getSliceMask(pMeshData) and DefaultChunkRenderer.getVisibleFaces(pos.x, pos.y, pos.z, section.chunkX, section.chunkY, section.chunkZ)
+            draws.add(RegionDraws(region, (region as RenderRegionExt).`vibrancy$getGeometryVersion`(), solid, translucent))
+        }
+    }
 
-                    if (mask != 0) {
-                        DrawList.Builder.add(pMeshData, mask)
-                    }
+    private inline fun collectDraws(
+        region: RenderRegion,
+        sections: List<RenderSection>,
+        passes: List<TerrainRenderPass>,
+        facings: (RenderSection) -> Int
+    ): DrawList? {
+        for (pass in passes) {
+            val storage = region.getStorage(pass) ?: continue
+
+            for (section in sections) {
+                val pMeshData = storage.getDataPointer(section.sectionIndex)
+                val mask = SectionRenderDataUnsafe.getSliceMask(pMeshData) and facings(section)
+
+                if (mask != 0) {
+                    DrawList.Builder.add(pMeshData, mask)
                 }
             }
-
-            draws.add(RegionDraws(region, (region as RenderRegionExt).`vibrancy$getGeometryVersion`(), DrawList.Builder.build()))
         }
+
+        return DrawList.Builder.build()
     }
 
     /** Colour for this frame, flickering lights change it a little over time. */
@@ -196,6 +216,9 @@ open class RaytracedLight(
 
         return info.color.mul(brightness, Vector3f())
     }
+
+    private val specularStrength: Float
+        get() = if (VibrancySettings.specularEnabled) VibrancySettings.specularStrength else 0f
 
     private fun noise(step: Int): Float {
         val hash = Mth.murmurHash3Mixer(pos.hashCode() + step * -0x61c88647)
@@ -217,7 +240,10 @@ open class RaytracedLight(
         return true
     }
 
-    fun render(pass: RenderPass, frame: LightFrame): Boolean {
+    val hasTranslucentDraws: Boolean
+        get() = draws.any { it.translucent != null }
+
+    fun render(pass: RenderPass, frame: LightFrame, translucent: Boolean): Boolean {
         if (!setScissor(pass, frame)) {
             return false
         }
@@ -227,7 +253,7 @@ open class RaytracedLight(
 
         for (draws in draws) {
             val region = draws.region
-            val list = draws.list ?: continue // TODO render on translucent
+            val list = (if (translucent) draws.translucent else draws.solid) ?: continue
             val resources = region.resources ?: continue
 
             PushConstants.begin()
@@ -243,7 +269,8 @@ open class RaytracedLight(
                     pos.z - region.originZ + info.offset.z(),
                     flags.toFloat()
                 )
-                .vec4(color.x, color.y, color.z, VibrancySettings.specularStrength)
+                .vec4(color.x, color.y, color.z, specularStrength)
+                .vec4(frame.ageOf(region), region.id.toFloat(), VibrancySettings.specularExponent, 0f)
                 .also { BlockLightRenderer.shadows.writeShadowData(it, this) }
                 .push(pass)
             pass.setVertexBuffer(0, resources.geometryBuffer.slice())
@@ -253,8 +280,8 @@ open class RaytracedLight(
         return true
     }
 
-    fun renderDynamic(pass: RenderPass, frame: LightFrame) {
-        val entities = EntityGeometry.near(this).filter { it.isVisible }
+    fun renderDynamic(pass: RenderPass, frame: LightFrame, translucent: Boolean) {
+        val entities = EntityGeometry.near(this).filter { it.isVisible && it.hasDraws(translucent) }
 
         if (entities.isEmpty() || !setScissor(pass, frame)) {
             return
@@ -265,7 +292,7 @@ open class RaytracedLight(
 
         for (entity in entities) {
             for (draw in entity.draws) {
-                if (!LightPipelines.use(pass, LightPipelines.blockLight(BlockLightRenderer.shadows, draw.format))) {
+                if (draw.isTranslucent != translucent || !LightPipelines.use(pass, LightPipelines.blockLight(BlockLightRenderer.shadows, draw.format, translucent))) {
                     continue
                 }
 
@@ -277,7 +304,8 @@ open class RaytracedLight(
                         (z - frame.camera.z).toFloat(),
                         flags.toFloat()
                     )
-                    .vec4(color.x, color.y, color.z, VibrancySettings.specularStrength)
+                    .vec4(color.x, color.y, color.z, specularStrength)
+                    .vec4(0f, 0f, VibrancySettings.specularExponent, 0f)
                     .also { BlockLightRenderer.shadows.writeShadowData(it, this) }
                     .push(pass)
                 draw.bindMaterial(pass)

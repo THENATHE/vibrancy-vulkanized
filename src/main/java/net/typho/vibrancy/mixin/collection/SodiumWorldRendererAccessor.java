@@ -13,4 +13,7 @@ public interface SodiumWorldRendererAccessor {
 
     @Accessor("uniformBufferManager")
     UniformBufferManager vibrancy$uniformBufferManager();
+
+    @Accessor("useTranslucencySorting")
+    boolean vibrancy$useTranslucencySorting();
 }

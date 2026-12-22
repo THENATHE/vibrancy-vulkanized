@@ -53,13 +53,18 @@ object EntityGeometry {
     ) {
         var draws: List<Draw> = listOf()
             internal set
+
+        fun hasDraws(translucent: Boolean) = draws.any { it.isTranslucent == translucent }
     }
 
     class Draw(
         @JvmField
         val format: VertexFormat,
         private val renderType: PreparedRenderType,
-        private val stagedDraw: StagedVertexBuffer.Draw
+        private val stagedDraw: StagedVertexBuffer.Draw,
+        /** Drawn after everything solid, and blended with it. */
+        @JvmField
+        val isTranslucent: Boolean
     ) {
         private val texture = renderType.textures.first { it.name == "Sampler0" }
 
@@ -286,12 +291,15 @@ object EntityGeometry {
             val renderType = group.drawRenderTypes[it]
             val draw = group.draws[it]
 
-            if (isLit(renderType, draw)) Draw(draw.format, renderType, draw) else null
+            if (isLit(renderType, draw)) Draw(draw.format, renderType, draw, isBlended(renderType)) else null
         }
 
         renderer.groups.clear()
         return draws
     }
+
+    private fun isBlended(renderType: PreparedRenderType) =
+        renderType.pipelineProvider.apply(null)?.colorTargetStates?.any { it?.blendFunction()?.isPresent == true } ?: true
 
     private fun isLit(renderType: PreparedRenderType, draw: StagedVertexBuffer.Draw) =
         draw.primitiveTopology == PrimitiveTopology.QUADS &&
