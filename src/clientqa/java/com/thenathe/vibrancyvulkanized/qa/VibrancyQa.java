@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.terraformersmc.modmenu.ModMenu;
+import com.thenathe.vibrancyvulkanized.GlobalIllumination;
 import com.thenathe.vibrancyvulkanized.VanillaLightMode;
 import com.thenathe.vibrancyvulkanized.VibrancySettings;
 import com.thenathe.vibrancyvulkanized.config.SettingCategory;
@@ -842,6 +843,7 @@ public final class VibrancyQa implements FabricClientGameTest {
             compareWhileOff(vanilla, time, "light-on-water", () -> VibrancySettings.translucentLightEnabled = false, () -> VibrancySettings.translucentLightEnabled = true);
             compareWhileOff(vanilla, time, "face-shading", () -> VibrancySettings.removeFaceShading = false, () -> VibrancySettings.removeFaceShading = true);
             compareWhileOff(vanilla, time, "smooth", () -> VibrancySettings.vanillaLight = VanillaLightMode.SMOOTH, () -> {});
+            compareWhileOff(vanilla, time, "global-illumination", () -> VibrancySettings.globalIllumination = GlobalIllumination.ON, () -> VibrancySettings.globalIllumination = GlobalIllumination.OFF);
             check("smooth light waits for the mod, " + time, !AmbientLight.INSTANCE.isSmooth(), "");
 
             context.runOnClient(client -> VibrancySettings.enabled = true);

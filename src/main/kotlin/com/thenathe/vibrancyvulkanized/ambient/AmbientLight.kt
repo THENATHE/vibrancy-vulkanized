@@ -45,16 +45,21 @@ object AmbientLight {
     /** Bounced light is weak next to the game's own. This makes up for that. */
     private const val BOUNCE_GAIN = 4.5f
 
-    /** What the sun adds is small only because the game already draws lit ground at full brightness. Its bounce is not. */
+    /**
+     * What the sun adds is small only because the game already draws lit ground at full brightness, but that brightness
+     * bounces as well. At night the game draws it darker, which is taken into account.
+     */
     private const val SUN_GAIN = 8f
 
     private const val SNAPSHOT_NANOSECONDS = 700_000L
     private const val UPLOADS_PER_FRAME = 24
+    private const val MAX_BROUGHT_BACK = 128
     private const val FADE_IN_SECONDS = 0.3f
 
     /** The sun has to turn by this much, or change its brightness by [SUN_CHANGE], before its light is worked out again. */
-    private const val SUN_ANGLE_COSINE = 0.9985f // about 3 degrees
+    private const val SUN_ANGLE_COSINE = 0.9962f // 5 degrees
     private const val SUN_CHANGE = 0.06f
+    private const val SUN_CHANGE_NANOSECONDS = 250_000_000L
 
     private class Section(val pos: SectionPos) {
         var isKnown = false
@@ -63,6 +68,8 @@ object AmbientLight {
         var strength = 0f
         var levels: ByteArray? = null
         var bounce: ByteArray? = null
+        /** There was no tile for it. Its light has to be worked out again once there is. */
+        var isLeftOut = false
     }
 
     private var level: ClientLevel? = null
@@ -78,6 +85,7 @@ object AmbientLight {
     private var subtleLights: Any? = null
     private var hasFailed = false
     private var lastFrame = 0L
+    private var sunChangeStart = 0L
 
     /** What the terrain is drawn with in this frame. */
     var isSmooth = false
@@ -133,6 +141,10 @@ object AmbientLight {
             hasFailed = true
             stop()
             return
+        }
+
+        if (VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED) {
+            TracedIllumination.reportFallback()
         }
 
         val atlas = atlas ?: AmbientAtlas().also { atlas = it }
@@ -195,17 +207,31 @@ object AmbientLight {
             return null
         }
 
-        val direction = SkyLight.lightDirection
-        val color = Vector3f(SkyLight.lightColor).mul(SUN_GAIN)
         val old = options?.sun
+
+        val skyBrightness = Minecraft.getInstance().gameRenderer.gameRenderState().lightmapRenderState.skyFactor
+        val direction = SkyLight.lightDirection
+        val color = Vector3f(SkyLight.lightColor).mul(SUN_GAIN * skyBrightness)
 
         if (old != null) {
             val cosine = old.x * direction.x + old.y * direction.y + old.z * direction.z
             val change = max(abs(old.red - color.x), max(abs(old.green - color.y), abs(old.blue - color.z)))
 
             if (cosine >= SUN_ANGLE_COSINE && change <= max(old.red, max(old.green, old.blue)) * SUN_CHANGE) {
+                sunChangeStart = 0L
                 return old
             }
+
+            // lightning is over before its light could be worked out as well
+            if (sunChangeStart == 0L) {
+                sunChangeStart = System.nanoTime()
+            }
+
+            if (System.nanoTime() - sunChangeStart < SUN_CHANGE_NANOSECONDS) {
+                return old
+            }
+
+            sunChangeStart = 0L
         }
 
         return VoxelSun(direction.x, direction.y, direction.z, color.x, color.y, color.z).takeUnless { it.isDark }
@@ -226,8 +252,10 @@ object AmbientLight {
             val isInRange = isInRange(section.pos, center, 1)
 
             // places in the table have to be free before another section gets there
-            if (!isInRange(section.pos, center, 0)) {
+            if (!isInRange(section.pos, center, 0) && section.tile >= 0) {
                 freeTile(section)
+                forget(section)
+                section.isLeftOut = true
             }
 
             if (!isInRange) {
@@ -250,7 +278,31 @@ object AmbientLight {
         }
 
         findMissing()
+        bringBack(worker, center)
     }
+
+    /** Gives sections without a tile another chance, if they are closer now than some that have one. */
+    private fun bringBack(worker: AmbientWorker, center: SectionPos) {
+        val atlas = atlas ?: return
+        val worst = if (atlas.usedTiles < AmbientAtlas.TILES) {
+            Double.MAX_VALUE
+        } else {
+            sections.values.filter { it.tile >= 0 }.maxOfOrNull { rank(it, center) } ?: return
+        }
+
+        val keys = sections.values
+            .filter { it.isLeftOut && isInRange(it.pos, center, 0) && rank(it, center) < worst }
+            .sortedBy { rank(it, center) }
+            .take(MAX_BROUGHT_BACK)
+            .map { it.pos.asLong() }
+
+        if (keys.isNotEmpty()) {
+            worker.submit { solver -> keys.forEach(solver::redo) }
+        }
+    }
+
+    /** Tiles go to the sections with the lowest. */
+    private fun rank(section: Section, center: SectionPos) = section.pos.distSqr(center) + if (section.isWanted) 0.0 else 1000.0
 
     private fun findMissing() {
         val center = center ?: return
@@ -261,6 +313,7 @@ object AmbientLight {
     /** What is on screen goes first. */
     private fun markVisible(worker: AmbientWorker, manager: RenderSectionManager) {
         val found = LongOpenHashSet()
+        var hasLeftOut = false
 
         for (translucent in booleanArrayOf(false, true)) {
             for (list in manager.renderLists.iterator(translucent)) {
@@ -278,6 +331,7 @@ object AmbientLight {
                     if (!section.isWanted && section.isKnown) {
                         section.isWanted = true
                         found.add(section.pos.asLong())
+                        hasLeftOut = hasLeftOut || section.isLeftOut
                     }
                 }
             }
@@ -285,6 +339,10 @@ object AmbientLight {
 
         if (!found.isEmpty()) {
             worker.submit { solver -> found.forEach(solver::setWanted) }
+
+            if (hasLeftOut) {
+                bringBack(worker, center ?: return)
+            }
         }
     }
 
@@ -352,14 +410,22 @@ object AmbientLight {
             val result = worker.takeResult() ?: return
             val section = sections[result.section] ?: return@repeat
 
-            if (isInRange(section.pos, center, 0)) {
+            val isComplete = (result.levels != null || options?.smooth != true) && (result.bounce != null || options?.bounce != true)
+
+            if (isInRange(section.pos, center, 0) && (isComplete || !section.isLeftOut)) {
                 if (options?.smooth == true) result.levels?.let { section.levels = it }
                 if (options?.bounce == true) result.bounce?.let { section.bounce = it }
 
                 if (section.tile < 0) {
                     section.tile = allocateTile(atlas, section, center)
                     section.strength = 0f
-                    upload(atlas, section, section.levels ?: nothing, section.bounce ?: nothing)
+                    section.isLeftOut = section.tile < 0
+
+                    if (section.isLeftOut) {
+                        forget(section)
+                    } else {
+                        upload(atlas, section, section.levels ?: nothing, section.bounce ?: nothing)
+                    }
                 } else {
                     upload(atlas, section, result.levels, result.bounce)
                 }
@@ -385,16 +451,21 @@ object AmbientLight {
             return tile
         }
 
-        fun rank(section: Section) = section.pos.distSqr(center) + if (section.isWanted) 0.0 else 1000.0
+        val last = sections.values.filter { it.tile >= 0 }.maxByOrNull { rank(it, center) } ?: return -1
 
-        val last = sections.values.filter { it.tile >= 0 }.maxByOrNull(::rank) ?: return -1
-
-        if (rank(last) <= rank(section)) {
+        if (rank(last, center) <= rank(section, center)) {
             return -1
         }
 
         freeTile(last)
+        forget(last)
+        last.isLeftOut = true
         return atlas.allocate()
+    }
+
+    private fun forget(section: Section) {
+        section.levels = null
+        section.bounce = null
     }
 
     private fun freeTile(section: Section) {

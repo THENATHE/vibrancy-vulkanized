@@ -16,7 +16,7 @@
 
   "config.vibrancy.appearance": "Appearance of the Game",
   "config.vibrancy.appearance.vanillaLight": "Vanilla Light",
-  "config.vibrancy.appearance.vanillaLight.tooltip": "What to do with the game's own light. Smooth gives it soft, round falloffs without the steps from block to block. That only changes how it looks: mobs, crops and everything else still see the same light levels.",
+  "config.vibrancy.appearance.vanillaLight.tooltip": "What to do with the game's own light. Smooth makes it look like it does with shaders: round pools of light that are bright near the lamp, and surfaces that are brighter where they face it. That only changes how it looks: mobs, crops and everything else still see the same light levels.",
   "config.vibrancy.appearance.vanillaLight.unchanged": "Leave It Alone",
   "config.vibrancy.appearance.vanillaLight.smooth": "Smooth",
   "config.vibrancy.appearance.removeFaceShading": "Even Entity Shading",
@@ -30,6 +30,8 @@
   "config.vibrancy.globalIllumination.mode.off": "Off",
   "config.vibrancy.globalIllumination.mode.on": "On",
   "config.vibrancy.globalIllumination.mode.ray_traced": "Ray Traced",
+  "config.vibrancy.globalIllumination.mode.not_yet": "Ray Traced is not finished yet. For now it does the same as On.",
+  "config.vibrancy.globalIllumination.mode.no_ray_tracing": "Ray Traced is not finished yet, and could not be used here either (%s). It does the same as On.",
   "config.vibrancy.globalIllumination.strength": "Strength",
   "config.vibrancy.globalIllumination.strength.tooltip": "How bright the bounced light is.",
 

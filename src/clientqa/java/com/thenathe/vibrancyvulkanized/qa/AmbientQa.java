@@ -26,7 +26,8 @@ import java.util.Map;
 
 /**
  * Smooth vanilla light and global illumination. Scenarios: ambient (scenes with both off and on), ambient-default (scenes
- * with both off, which also runs with a jar from before they existed), ambient-bench (frame times).
+ * with both off, which also runs with a jar from before they existed), ambient-bench (frame times),
+ * ambient-terrain (generated terrain).
  */
 public final class AmbientQa implements FabricClientGameTest {
     private static long frames;
@@ -70,7 +71,7 @@ public final class AmbientQa implements FabricClientGameTest {
         try {
             context.getInput().resizeWindow(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
             checks.put("device", context.computeOnClient(client -> RenderSystem.getDevice().getDeviceInfo().toString()));
-            game = context.worldBuilder().adjustSettings(settings -> settings.setSeed("26")).create();
+            game = context.worldBuilder().setUseConsistentSettings(!scenario.equals("ambient-terrain")).adjustSettings(settings -> settings.setSeed("26")).create();
             game.getConnection().waitForChunksRender();
             command("gamerule advance_time false");
             command("gamerule advance_weather false");
@@ -83,6 +84,7 @@ public final class AmbientQa implements FabricClientGameTest {
             switch (scenario) {
                 case "ambient-default" -> untouched();
                 case "ambient-bench" -> bench();
+                case "ambient-terrain" -> terrain();
                 default -> {
                     smoothLight();
                     aroundCorner();
@@ -90,6 +92,7 @@ public final class AmbientQa implements FabricClientGameTest {
                     sealedRoom();
                     changes();
                     entities();
+                    glassAndWater();
                 }
             }
 
@@ -268,7 +271,7 @@ public final class AmbientQa implements FabricClientGameTest {
     }
 
     /** Light follows what is built and broken. */
-    private void changes() {
+    private void changes() throws IOException {
         corridor();
         set(VanillaLightMode.SMOOTH, GlobalIllumination.ON);
         byte[] before = still("change-1-before");
@@ -283,6 +286,13 @@ public final class AmbientQa implements FabricClientGameTest {
         still("change-5-no-lamp");
         command("setblock 7 -59 15 soul_lantern");
         check("a lamp that is put back shines like before", Arrays.equals(before, still("change-6-lamp")), "pictures differ");
+
+        // the same place looks the same no matter where the camera has been
+        stand(150, -50, 90, 0, 20);
+        settle();
+        stand(0.5, -58.4, 2, -8, 8);
+        int difference = largestDifference(before, still("change-7-back"));
+        check("coming back changes nothing", difference <= 1, difference);
 
         int[] time = new int[1];
         command("fill 3 -60 13 3 -57 18 stone");
@@ -306,6 +316,58 @@ public final class AmbientQa implements FabricClientGameTest {
         still("entities-smooth");
         set(VanillaLightMode.SMOOTH, GlobalIllumination.ON);
         still("entities-smooth-bounce");
+    }
+
+    /** Sodium draws translucent terrain with other pipelines, and with others again for improved transparency. */
+    private void glassAndWater() {
+        clear();
+        command("time set midnight");
+        command("fill -8 -61 2 8 -63 14 smooth_stone");
+        command("fill -7 -61 3 7 -62 13 water");
+        command("fill -8 -60 14 8 -56 14 white_concrete");
+        command("fill -5 -60 8 -2 -58 8 red_stained_glass");
+        command("setblock 0 -57 9 lantern[hanging=true]");
+        command("setblock 0 -56 9 stone");
+        command("fill 4 -61 6 4 -60 6 stone");
+        command("setblock 4 -59 6 torch");
+        stand(0.5, -56, -1.5, 0, 30);
+
+        for (boolean improved : new boolean[] {false, true}) {
+            context.runOnClient(client -> client.options.improvedTransparency().set(improved));
+            context.waitTicks(20);
+            String suffix = improved ? "-improved" : "";
+            set(VanillaLightMode.UNCHANGED, GlobalIllumination.OFF);
+            still("water-off" + suffix);
+            set(VanillaLightMode.SMOOTH, GlobalIllumination.ON);
+            still("water-both" + suffix);
+        }
+
+        context.runOnClient(client -> client.options.improvedTransparency().set(false));
+    }
+
+    private void terrain() {
+        int[][] places = {{0, 0, 70}, {300, 0, 20}, {300, 200, -20}, {-600, 500, 75}};
+
+        for (int i = 0; i < places.length; i++) {
+            command("tick unfreeze");
+            command("time set " + (i == 3 ? 2500 : 18000));
+            command("tp @a %d %d %d".formatted(places[i][0], places[i][2], places[i][1]));
+            context.waitTicks(60);
+            game.getConnection().waitForChunksRender();
+            command("execute at @a run fill ~-6 ~-3 ~-3 ~6 ~3 ~12 air");
+            command("execute at @a run setblock ~ ~-3 ~7 torch");
+            command("execute at @a run setblock ~5 ~-3 ~3 soul_torch");
+            stand(places[i][0] + 0.5, places[i][2], places[i][1] - 2, 0, 15);
+            set(VanillaLightMode.UNCHANGED, GlobalIllumination.OFF);
+            still("terrain-" + i + "-off");
+            long before = System.nanoTime();
+            set(VanillaLightMode.SMOOTH, GlobalIllumination.ON);
+            context.waitTicks(3);
+            settle();
+            checks.put("settled after, " + i, "%.0f ms".formatted((System.nanoTime() - before) / 1e6));
+            checks.put("state, " + i, context.computeOnClient(client -> AmbientLight.INSTANCE.describe()));
+            still("terrain-" + i + "-both");
+        }
     }
 
     /** Both are off here, so nothing may look different from before they existed. */

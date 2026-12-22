@@ -92,6 +92,14 @@ class AmbientSolver(private val sectionsY: IntRange) {
         sections[key]?.isWanted = true
     }
 
+    /** Works out the light of a section again although nothing has changed. */
+    fun redo(key: Long) {
+        sections[key]?.let {
+            it.areLevelsDirty = true
+            it.isBounceDirty = true
+        }
+    }
+
     fun put(key: Long, blocks: VoxelSection) {
         val old = sections[key]
 
