@@ -16,6 +16,7 @@ import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.EntityMaterials
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.QuadIndices
+import com.thenathe.vibrancyvulkanized.render.SpriteScaling
 import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
 import com.thenathe.vibrancyvulkanized.render.TranslucentDepth
 import com.thenathe.vibrancyvulkanized.rt.RayTracing
@@ -125,14 +126,28 @@ object Vibrancy : ClientModInitializer {
     }
 
     @JvmStatic
-    fun SpriteContents.copyWithName(name: Identifier): SpriteContents {
+    fun SpriteContents.copyWithName(name: Identifier) =
+        copyWithImage(name, FrameSize(width(), height()), (this as SpriteContentsAccessor).`vibrancy$originalImage`())
+
+    /**
+     * An overlay goes where the main sprite is, so it has to be as large. Overlays are drawn for the game's own textures, and
+     * resource packs can have larger ones. Closes the old contents if it returns new ones.
+     */
+    @JvmStatic
+    fun SpriteContents.scaledTo(width: Int, height: Int): SpriteContents {
+        if (width() == width && height() == height) {
+            return this
+        }
+
+        val image = (this as SpriteContentsAccessor).`vibrancy$originalImage`()
+        val scaled = SpriteScaling.scale(image, width(), height(), width, height)
+        return copyWithImage(name(), FrameSize(width, height), scaled).also { close() }
+    }
+
+    private fun SpriteContents.copyWithImage(name: Identifier, size: FrameSize, image: NativeImage): SpriteContents {
         this as SpriteContentsAccessor
 
-        return SpriteContents(
-            name,
-            FrameSize(width(), height()),
-            `vibrancy$originalImage`()
-        ).also {
+        return SpriteContents(name, size, image).also {
             it as SpriteContentsExt
 
             `vibrancy$animatedTexture`()?.let { animation ->

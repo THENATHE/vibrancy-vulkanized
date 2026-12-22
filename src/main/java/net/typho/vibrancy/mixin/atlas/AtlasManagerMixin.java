@@ -96,7 +96,7 @@ public class AtlasManagerMixin {
 
                                 map.put(sprite.name(), TextureAtlasSpriteAccessor.init(
                                         pending.entry().atlas().location(),
-                                        sprite,
+                                        Vibrancy.scaledTo(sprite, mainSprite.contents().width(), mainSprite.contents().height()),
                                         mainAtlas.width(),
                                         mainAtlas.height(),
                                         mainSprite.getX(),
