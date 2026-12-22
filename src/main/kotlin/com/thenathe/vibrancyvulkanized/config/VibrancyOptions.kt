@@ -2,6 +2,7 @@ package com.thenathe.vibrancyvulkanized.config
 
 import com.google.gson.JsonPrimitive
 import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.ambient.TracedIllumination
 import com.thenathe.vibrancyvulkanized.config.SettingCategory.BLOCK_LIGHTS
 import com.thenathe.vibrancyvulkanized.config.SettingCategory.ENTITY_SHADOWS
 import com.thenathe.vibrancyvulkanized.config.SettingCategory.GENERAL
@@ -22,6 +23,9 @@ object VibrancyOptions {
         ChoiceSetting.ofEnum("appearance.vanillaLight", GENERAL, VibrancySettings::vanillaLight),
         BooleanSetting("appearance.removeFaceShading", GENERAL, VibrancySettings::removeFaceShading),
         BooleanSetting("appearance.hideEndFlash", GENERAL, VibrancySettings::hideEndFlash),
+
+        ChoiceSetting.ofEnum("globalIllumination.mode", GENERAL, VibrancySettings::globalIllumination, notice = TracedIllumination::notice),
+        FactorSetting("globalIllumination.strength", GENERAL, VibrancySettings::globalIlluminationStrength, 0.25f..2f),
 
         BooleanSetting("blockLights.raytraced.enabled", BLOCK_LIGHTS, VibrancySettings::raytracedLightsEnabled),
         FactorSetting("blockLights.raytraced.brightness", BLOCK_LIGHTS, VibrancySettings::raytracedLightBrightness, 0.1f..2f),

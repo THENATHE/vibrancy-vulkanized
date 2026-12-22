@@ -12,7 +12,7 @@ import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer;
 import com.thenathe.vibrancyvulkanized.render.DrawMode;
 import com.thenathe.vibrancyvulkanized.render.EntityShadowMaps;
 import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider;
-import com.thenathe.vibrancyvulkanized.render.VanillaLight;
+import com.thenathe.vibrancyvulkanized.ambient.AmbientLight;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -560,10 +560,10 @@ public final class VibrancyQa implements FabricClientGameTest {
         picture("config-smooth");
         context.clickScreenButton("gui.done");
         context.waitTicks(5);
-        check("the screen turns on smooth vanilla light", VibrancySettings.vanillaLight == VanillaLightMode.SMOOTH && VanillaLight.isSmooth(), read(file));
+        check("the screen turns on smooth vanilla light", VibrancySettings.vanillaLight == VanillaLightMode.SMOOTH && AmbientLight.INSTANCE.isSmooth(), read(file));
         VibrancySettings.vanillaLight = VanillaLightMode.UNCHANGED;
         context.waitTicks(5);
-        check("and it can be turned off again", !VanillaLight.isSmooth(), "");
+        check("and it can be turned off again", !AmbientLight.INSTANCE.isSmooth(), "");
 
         if (FabricLoader.getInstance().isModLoaded("modmenu")) {
             context.setScreen(() -> ModMenu.getConfigScreen("vibrancy_vulkanized", null));
@@ -842,12 +842,12 @@ public final class VibrancyQa implements FabricClientGameTest {
             compareWhileOff(vanilla, time, "light-on-water", () -> VibrancySettings.translucentLightEnabled = false, () -> VibrancySettings.translucentLightEnabled = true);
             compareWhileOff(vanilla, time, "face-shading", () -> VibrancySettings.removeFaceShading = false, () -> VibrancySettings.removeFaceShading = true);
             compareWhileOff(vanilla, time, "smooth", () -> VibrancySettings.vanillaLight = VanillaLightMode.SMOOTH, () -> {});
-            check("smooth light waits for the mod, " + time, !VanillaLight.isSmooth(), "");
+            check("smooth light waits for the mod, " + time, !AmbientLight.INSTANCE.isSmooth(), "");
 
             context.runOnClient(client -> VibrancySettings.enabled = true);
             byte[] on = still("on-" + time);
             check("the mod shows when it is on, " + time, !Arrays.equals(vanilla, on), "");
-            check("smooth light comes with the mod, " + time, VanillaLight.isSmooth(), "");
+            check("smooth light comes with the mod, " + time, AmbientLight.INSTANCE.isSmooth(), "");
             context.runOnClient(client -> VibrancySettings.enabled = false);
             check("switching the mod off brings the game's look back, " + time, Arrays.equals(vanilla, still("off-again-" + time)), "pictures differ");
             context.runOnClient(client -> VibrancySettings.vanillaLight = VanillaLightMode.UNCHANGED);

@@ -16,13 +16,22 @@
 
   "config.vibrancy.appearance": "Appearance of the Game",
   "config.vibrancy.appearance.vanillaLight": "Vanilla Light",
-  "config.vibrancy.appearance.vanillaLight.tooltip": "What to do with the game's own light. Smoothing it only changes how it looks: mobs, crops and everything else still see the same light levels.",
+  "config.vibrancy.appearance.vanillaLight.tooltip": "What to do with the game's own light. Smooth gives it soft, round falloffs without the steps from block to block. That only changes how it looks: mobs, crops and everything else still see the same light levels.",
   "config.vibrancy.appearance.vanillaLight.unchanged": "Leave It Alone",
   "config.vibrancy.appearance.vanillaLight.smooth": "Smooth",
   "config.vibrancy.appearance.removeFaceShading": "Even Entity Shading",
   "config.vibrancy.appearance.removeFaceShading.tooltip": "Stops the game from darkening the sides of mobs, chests and other models depending on where they face, so that the shading comes from the lights.",
   "config.vibrancy.appearance.hideEndFlash": "Replace End Flash",
   "config.vibrancy.appearance.hideEndFlash.tooltip": "Hides the game's even End flash while sky light draws one with shadows. If this is off, both are visible.",
+
+  "config.vibrancy.globalIllumination": "Global Illumination",
+  "config.vibrancy.globalIllumination.mode": "Global Illumination",
+  "config.vibrancy.globalIllumination.mode.tooltip": "Light from the mod's lights and from the sun bounces off blocks. It takes on their colour and reaches around corners and into shadows.",
+  "config.vibrancy.globalIllumination.mode.off": "Off",
+  "config.vibrancy.globalIllumination.mode.on": "On",
+  "config.vibrancy.globalIllumination.mode.ray_traced": "Ray Traced",
+  "config.vibrancy.globalIllumination.strength": "Strength",
+  "config.vibrancy.globalIllumination.strength.tooltip": "How bright the bounced light is.",
 
   "config.vibrancy.blockLights": "Block Lights",
   "config.vibrancy.blockLights.raytraced": "Lights with Shadows",
