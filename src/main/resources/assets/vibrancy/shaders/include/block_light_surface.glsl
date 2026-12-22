@@ -50,7 +50,8 @@ void main() {
         return;
     }
 
-    vec3 position = v_Position + litNormal * 1e-3; // TODO
+    // barely in front of the surface, so that rounding can't put it behind
+    vec3 position = v_Position + litNormal * 1e-3;
     vec3 alignedPosition = alignPixel(vec2(textureSize(u_BlockTex, 0)), v_TexCoord, position, texCoordDx, texCoordDy, positionDx, positionDy);
     float distanceToLight = length(alignedPosition);
 

@@ -46,16 +46,16 @@ vec4 sampleLight(vec3 position) {
 }
 
 void main() {
+    // derivatives are undefined after a discard
     vec4 color = texture(u_BlockTex, v_TexCoord) * v_Color;
+    vec3 normal = faceNormal(dFdx(v_ViewPosition), dFdy(v_ViewPosition), v_ViewPosition);
 
     if (isInWaterMask()) {
         discard;
     }
 
-
     // Half a block in front of the surface, which is where its light comes from. Any closer and faces of solid blocks would
     // be lit from inside of them, also when the light is on the other side.
-    vec3 normal = faceNormal(dFdx(v_ViewPosition), dFdy(v_ViewPosition), v_ViewPosition);
     vec4 light = sampleLight(v_Position + normal * 0.5);
     light.rgb *= BRIGHTNESS * u_Origin.w * (1.0 + light.a * v_Flicker);
     fragColor = vec4(color.rgb * light.rgb * color.a * lightFogFade(v_ViewPosition) * v_Fade, 0.0);
