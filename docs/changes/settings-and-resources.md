@@ -5,7 +5,7 @@ v6 had no settings at all: nothing could be tuned or switched off. It also stopp
 - Upstream base: `b71936c5` (v6)
 - 4.3.8 release: `b8ea42a3`, called "release" below. 4.3.8 tip: `2429b5dc`, called "tip" below
 - Fork commits: `7c90a372`..`0fa20c8c`
-- State: complete, except that hardware ray tracing waits for its own work (see Known risks). Extended when `render-features.md` was merged
+- State: complete. Extended when `render-features.md` and `hardware-ray-tracing.md` were merged
 
 Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "New package" is `com/thenathe/vibrancyvulkanized/`, "upstream package" is `net/typho/vibrancy/`.
 
@@ -17,7 +17,7 @@ Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "
 - **Ways to open it**: a key, F7 by default, and [Mod Menu](https://github.com/TerraformersMC/ModMenu) if it is installed. Mod Menu is optional. Files: `config/VibrancyConfig.kt`, `config/ModMenuIntegration.kt`.
 - **Lower defaults for slow devices**: chosen once at start from the features and limits the device reports, never from its name or the operating system. Files: `config/DeviceTier.kt`.
 - **Vanilla Light**: "Leave It Alone" (default) or "Smooth". The choice is stored in `VibrancySettings.vanillaLight`. `render/VanillaLight.kt` looks at it and at the master switch every tick and has the terrain built again when needed, so the setting itself names no reload. See `render-features.md`.
-- **Hardware Ray Tracing**: off by default, greyed out with the reason in its tooltip when it cannot be used. Files: `config/HardwareRayTracing.kt`. The rendering belongs to `hardware-ray-tracing.md`.
+- **Hardware Ray Tracing**: off by default, greyed out with the reason in its tooltip when it cannot be used. Turning it on needs a restart if the game was started with it off, which the tooltip says. Files: `config/HardwareRayTracing.kt`. The rendering belongs to `hardware-ray-tracing.md`.
 - **Entity Shadow Method**: reserved. Shown greyed out and fixed to shadow maps, so that ray traced entity shadows can be added later without a new option.
 - **Block data that v6 lacked**: the 15 dyed candles besides white, which inherit from `candle`, plus `amethyst_cluster`, `crying_obsidian` and `enchanting_table`. Files: `src/main/resources/assets/minecraft/rtx/block_light/`.
 - **Tests**: 22 unit tests in `src/test/`, and the client scenario `settings`, which uses the packs in `qa/legacy_pack/` and `resource_packs/glowing_ores/`.
@@ -117,7 +117,6 @@ Not tested: a device that counts as slow, other window sizes and GUI scales, the
 
 ## Known risks
 
-- **Settings without effect so far**: hardware ray tracing does nothing until its own work is merged.
 - **Integrated graphics on OpenGL** normally get the defaults for fast devices. Only Vulkan drivers report what kind of device they are.
 - **Mod off**: block faces between a light and its neighbour are still kept in the terrain mesh. They were invisible in the `master-off` scene, which compares it with terrain built without any lights.
 - **Even entity shading** also reaches models drawn in menus and the inventory if they use the same pipelines.

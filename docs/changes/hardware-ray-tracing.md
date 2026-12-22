@@ -1,9 +1,9 @@
 # Hardware ray traced shadows for block lights
 
-This record covers an optional second way to work out the terrain shadows of block lights, with the ray tracing units of the graphics card. It is off by default. Shadow maps, described in [port-26.4.md](port-26.4.md), stay the default and the fallback. How it works, measurements and platform notes are in [RT-DESIGN.md](../RT-DESIGN.md).
+This record covers an optional second way to work out the terrain shadows of block lights, with the ray tracing units of the graphics card. It is off by default, and only asks the graphics driver for anything if it is on when the game starts. Shadow maps, described in [port-26.4.md](port-26.4.md), stay the default and the fallback. How it works, measurements and platform notes are in [RT-DESIGN.md](../RT-DESIGN.md).
 
 - Upstream base: `b71936c5` (branch `v6`, tag `upstream-v6-base-2026-12-21`)
-- Fork commits: from `4cf939fd`, on top of `411cad9b`
+- Fork commits: `4cf939fd`..`b190eb0b` on top of `411cad9b`, and the merge with settings and rendering features
 - State: works on the one machine it was tested on (Linux, AMD RX 9070 XT, RADV). Slower than shadow maps there
 
 Upstream has no hardware ray tracing. Its "raytraced lights" use shadow maps in v6.
@@ -26,11 +26,21 @@ Upstream has no hardware ray tracing. Its "raytraced lights" use shadow maps in 
 | `rt/mixin/` | See the list below |
 | `vibrancy_rt.mixins.json` | Mixins of this part, apart from the others |
 | `shaders/include/ray_query_term.glsl` | `terrainShadow` with a ray query |
-| `shaders/include/water_light.glsl` | How much light water takes |
-| `src/test/kotlin/.../rt/` | 10 unit tests: section selection, packing |
-| `src/clientqa/java/.../qa/RayTracingQa.java` | Scenarios `rt`, `rt-terrain`, `rt-bench`, `rt-unavailable` |
+| `shaders/raytraced_light/render_ray_query.fsh` | Fragment shader with the GLSL version and extensions that ray queries need |
+| `config/HardwareRayTracing.kt` | What the config screen says: not available, needs a restart, or stopped working |
+| `src/test/kotlin/.../rt/` | 9 unit tests: section selection, packing |
+| `src/clientqa/java/.../qa/RayTracingQa.java` | Scenarios `rt`, `rt-terrain`, `rt-bench`, `rt-unavailable`, `rt-restart` |
 
-Setting: `VibrancySettings.hardwareRayTracing`, Boolean, default false. It can change while the game runs.
+Setting: `rayTracing.enabled`, `VibrancySettings.hardwareRayTracing`, Boolean, default false.
+
+| When the game starts | Change while it runs | Effect |
+|---|---|---|
+| Off | | The Vulkan device is made exactly as without the mod |
+| Off | Turned on | Saved. The tooltip asks for a restart, shadow maps stay until then |
+| On | Turned off | At once |
+| On | Turned off and on again | At once, and another try after a failure |
+
+`-Dvibrancy.rt.disable=true` keeps the device untouched even if the setting is on.
 
 ## Changed
 
@@ -42,10 +52,12 @@ Setting: `VibrancySettings.hardwareRayTracing`, Boolean, default false. It can c
 | `storage/RaytracedLight.kt`, `storage/BlockLightStorage.kt` (upstream package) | Take the provider of the light. A changed block invalidates both providers |
 | `debug/VibrancyDebugInfo.kt` | One line about ray tracing |
 | `Vibrancy.kt` | Calls `RayTracing.init()` |
-| `shaders/raytraced_light/render.fsh` | Version 460, ray query extensions under a define, and no shadow lookup for light too faint to see. **The last one affects shadow maps too** |
+| `shaders/raytraced_light/render.fsh` | Its code moved to `shaders/include/block_light_surface.glsl`, which the ray query version includes as well. No shadow lookup for light too faint to see, **which affects shadow maps too**. Still version 330 |
+| `render/LightPipelines.kt` | Takes the fragment shader from the provider |
+| `config/Setting.kt` | A switch can add a notice to its tooltip |
 | `shaders/include/shadow_term.glsl` | Includes the ray query variant under its define |
 | `fabric.mod.json` | Second mixin file |
-| `qa/run_client.py` | `--jvm-prop`, and Sodium from the Gradle cache |
+| `qa/run_client.py` | `--jvm-prop`, `--setting` |
 
 ## Game and Sodium internals
 
@@ -55,7 +67,7 @@ Patched game classes:
 
 | Class and member | Mixin | Purpose |
 |---|---|---|
-| `com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets.optionalFeatureSets()` | `VulkanFeatureSetsMixin`, return value | Asks for ray queries where the device has them |
+| `com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets.optionalFeatureSets()` | `VulkanFeatureSetsMixin`, return value | Asks for ray queries where the device has them, if the setting is on |
 | `com.mojang.renderpearl.frontend.FrontendGpuDevice.backend` | `FrontendGpuDeviceAccessor` | Reach the Vulkan device |
 | `com.mojang.renderpearl.backend.vulkan.VulkanDevice.enabledFeatures` | `VulkanDeviceAccessor` | See whether the features were enabled |
 | `net.minecraft.client.renderer.extract.LevelExtractor.setBlockDirty(BlockPos, BlockState, BlockState)`, at its call of `setBlocksDirty(IIIIII)` | `LevelExtractorMixin` | Block changes that look different |
@@ -90,8 +102,7 @@ Everything else in `rt/` is new. No dependency was added.
 | Ray traced entity shadows | Deferred. Entities keep shadow maps. `MASK_ENTITIES` and `hasEntityShadows` are reserved for it, and the steps are in RT-DESIGN, "Entities" |
 | Sky light | Deferred. Keeps its shadow map |
 | Light lists per screen tile | Dropped. They were meant for the prototype's full screen pass, which no longer exists |
-| One water rule for both kinds of shadow | Not done here. RT-DESIGN, "Water", says what to remove once the transmission atlas has the rule |
-| Entry in a settings screen | Not part of this work |
+| A water rule of its own | Removed when this was merged. The transmission atlas has the rule for both kinds of shadow, see `render-features.md` |
 
 ## Optimizations
 
@@ -107,6 +118,8 @@ Everything else in `rt/` is new. No dependency was added.
 
 ## Tests
 
+Before the merge, on the branch:
+
 | Run in `qa/runs/` (not in Git) | Setup | Result |
 |---|---|---|
 | `fin-vk` | Vulkan | Passed, with improved transparency |
@@ -118,7 +131,25 @@ Everything else in `rt/` is new. No dependency was added.
 | `rt-missing` | Vulkan, with an extension that does not exist. Ran before faint light was skipped | Passed, one log line with the reason |
 | `rt-bench`, `rt-bench-before`, `rt-bench-after` | Frame times | See RT-DESIGN |
 
+After the merge, with 61 unit tests passing (9 of them in `rt/`):
+
+| Run in `qa/runs/` (not in Git) | Setup | Result |
+|---|---|---|
+| `mr-restart` | Vulkan, off at start, then turned on (`rt-restart`) | Passed. No ray tracing extension on the device, the choice is saved, shadow maps stay, one log line, restart text in the tooltip |
+| `mr-rt` | Vulkan, on from the start (`rt`) | Passed, with a forced failure, recovery and improved transparency |
+| `mr-valid` | Same, with Khronos validation and synchronisation checks, without improved transparency | Passed, no messages |
+| `mr-surfaces-rt` | Lit water, glass and slime with ray tracing (`surfaces`) | Passed, looks like the shadow map pictures |
+| `mr-off-vk`, `mr-off-rt` | `master-off`, ray tracing off and on at start | Passed, pixel-identical with the mod off |
+| `mr-all-vk` | `all` on Vulkan, ray tracing off | Passed |
+| `mr-all-gl` | `all` on OpenGL 4.6, setting on | Passed with shadow maps, one log line with the reason |
+| `mr-gl-33` | `all` on software OpenGL 3.3 without the newer extensions, setting on | Passed with shadow maps, one log line with the reason |
+| `mr-missing` | Vulkan, with an extension that does not exist (`rt-unavailable`) | Passed with shadow maps, the reason is logged |
+
+Mean difference between ray tracing and shadow maps, over the whole picture and at four times the normal strength, from `mr-valid`: shapes 0.40 %, glass 0.30 %, water 0.32 %, lit surfaces 0.26 %, tinted entity shadows 0.24 %. The lake shows 0.59 %, nearly all of it the animated water texture. The average colour of three parts of its bed differs by at most 2 of 255, so water weakens light equally with both.
+
 Pictures of both providers were compared by eye in each scene.
+
+Not tested after the merge: frame times, and the scenarios `rt-terrain`, `travel` and `settings`.
 
 Not tested: any other graphics card or driver, Windows, macOS, a running 26.4.1, multiplayer, long sessions, resource packs, other mods than Sodium while ray tracing is on, and the limit of 1024 sections in the game (it has unit tests).
 
@@ -128,18 +159,17 @@ Not tested: any other graphics card or driver, Windows, macOS, a running 26.4.1,
 |---|---|
 | Any | Slower than shadow maps in the scenes measured, and clearly so with many overlapping lights |
 | Any | Tested on one card only. Expectations for others are in RT-DESIGN, "Platform risks" |
-| Any | The ray tracing features are enabled on the device even while the setting is off, because the device is made only once. `-Dvibrancy.rt.disable=true` prevents it |
+| Any | A driver that fails with the features enabled can keep the game from starting once the setting is on. RT-DESIGN, "Platform risks", says how to turn it off from outside |
 | Any | A crash or hang inside the graphics driver cannot be caught |
 | Any | The fallback after a failure was tested with one kind of exception, on the mesher's thread pool |
 | Game updates | `SectionMesh` reads the terrain vertex format. The four mixins are required, so the game stops at start if one of their targets is gone. They have not been checked against 26.4.1 |
 | Turning it off | The maps of all visible lights are drawn in one frame, which can be felt with many lights |
-| Same place, other look | Water and stacked glass let through different amounts of light than with shadow maps |
+| Same place, other look | Stacked glass lets through a different amount of light than with shadow maps |
 
 ## Open decisions
 
 | # | Question |
 |---|---|
-| 1 | Strength of water, 0.2 now, and using the rule for shadow maps too |
-| 2 | Stacked glass: every layer counts with ray tracing, only the nearest with maps |
-| 3 | Limit the number or distance of ray traced lights below that of shadow maps, to bound the cost in dense scenes |
-| 4 | Limit of 1024 sections as a setting |
+| 1 | Stacked glass: every layer counts with ray tracing, only the nearest with maps |
+| 2 | Limit the number or distance of ray traced lights below that of shadow maps, to bound the cost in dense scenes |
+| 3 | Limit of 1024 sections as a setting |

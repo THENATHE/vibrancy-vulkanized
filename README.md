@@ -15,7 +15,15 @@ The fork aims to:
 
 ## Status
 
-In development. Nothing has been released and there is no download. The goals above are goals, not finished features. [docs/CHANGES-FROM-UPSTREAM.md](docs/CHANGES-FROM-UPSTREAM.md) records what has actually been done.
+In development. Nothing has been released and there is no download. These parts are built, and tested on one machine only (Linux with an AMD Radeon RX 9070 XT):
+
+- Coloured block lights with shadows, subtle lights without, and light from the sun, the moon and End flashes, on OpenGL and Vulkan.
+- Light on water, glass and entities, tinted shadows, highlights and flicker.
+- An optional smoother look for the game's own light. Light levels stay the same.
+- Hardware ray traced shadows for block lights on Vulkan. Off by default, and slower than shadow maps on the card tested. Entities and sky light keep shadow maps.
+- A config screen, and support for light files from Vibrancy 4.3.8 packs.
+
+Windows, macOS and graphics cards from Intel and Nvidia have not been tested. [docs/CHANGES-FROM-UPSTREAM.md](docs/CHANGES-FROM-UPSTREAM.md) records everything that was done.
 
 ## Planned requirements
 
@@ -23,13 +31,13 @@ In development. Nothing has been released and there is no download. The goals ab
 |---|---|
 | Minecraft | 26.4, Fabric |
 | Required mods | Fabric API, Fabric Language Kotlin, Sodium 0.9.4 |
-| Graphics | OpenGL or Vulkan. Hardware ray tracing will need Vulkan and a supporting card, and will be optional |
+| Graphics | OpenGL or Vulkan. Hardware ray tracing is optional and needs Vulkan and a card that supports it |
 
 The mod id is `vibrancy_vulkanized`. It declares that it provides `vibrancy`, so it replaces the original and the two cannot be installed together.
 
 ## Settings
 
-Press F7 in a world, or use [Mod Menu](https://modrinth.com/mod/modmenu) if you have it. The key can be changed in the game's controls. "Mod Enabled" switches everything off at once.
+Press F7 in a world, or use [Mod Menu](https://modrinth.com/mod/modmenu) if you have it. The key can be changed in the game's controls. "Mod Enabled" switches everything off at once. Hardware ray tracing needs a restart after it is turned on.
 
 Settings are saved in `config/vibrancy_vulkanized.json`. Block light files from Vibrancy 4.3.8 resource packs still work; its reflection textures do not.
 

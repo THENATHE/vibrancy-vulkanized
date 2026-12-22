@@ -1,6 +1,6 @@
 # Hardware ray traced shadows: design
 
-Block lights can take their terrain shadows from the graphics card's ray tracing units instead of shadow maps. The setting is off by default, and shadow maps stay as the fallback. Every change made for this is listed in [changes/hardware-ray-tracing.md](changes/hardware-ray-tracing.md).
+Block lights can take their terrain shadows from the graphics card's ray tracing units instead of shadow maps. The setting is off by default, and shadow maps stay as the fallback. It has to be on when the game starts, see [Asking for the features](#asking-for-the-features). Every change made for this is listed in [changes/hardware-ray-tracing.md](changes/hardware-ray-tracing.md).
 
 - **It is not faster.** On the one card tested, frames took longer than with shadow maps, clearly so with many overlapping lights. See [Measured](#measured).
 - **What it gives:** shadow edges at the resolution of the screen, thin geometry such as grass and leaves without the gaps of a 90 degree map, no shadow bias at the foot of walls, and the colours of several panes of glass behind each other.
@@ -12,7 +12,7 @@ An earlier prototype (`rt-spike/`, not part of the mod) showed that this was pos
 
 `rt/RayQueryProvider` implements `render/LightShadowProvider`, next to `ShadowMapProvider`. The two only differ in one GLSL function, `terrainShadow`. Light selection, limits, colour, falloff, specular, flicker, fog, blending and entity shadows are the same code for both.
 
-1. **Opt-in.** The mod adds one entry to `VulkanFeatureSets.optionalFeatureSets()`: the extensions `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` and `VK_KHR_deferred_host_operations`, and the features `accelerationStructure`, `rayQuery` and `bufferDeviceAddress`. The game enables an optional set only where the device has all of it, so other devices start as usual.
+1. **Opt-in.** If the setting is on when the game starts, the mod adds one entry to `VulkanFeatureSets.optionalFeatureSets()`: the extensions `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` and `VK_KHR_deferred_host_operations`, and the features `accelerationStructure`, `rayQuery` and `bufferDeviceAddress`. The game enables an optional set only where the device has all of it, so other devices start as usual.
 2. **Sections.** The nearest lights, on screen or not, decide which 16x16x16 sections are needed (`SectionSelection`). At most 1024 sections are kept.
 3. **Meshing.** `SectionMesher` runs the game's own `SectionCompiler` for them on one background thread.
 4. **Structures.** Each section becomes a bottom-level structure with up to two geometries: opaque quads, and quads that need a texture lookup. It is compacted once its final size is known. One top-level structure places the sections, and is rebuilt only when something in it changes.
@@ -24,17 +24,12 @@ An earlier prototype (`rt-spike/`, not part of the mod) showed that this was pos
 - It starts 0.003 blocks off the surface, because corners in the structure are rounded to 1/1024 block, and ends 0.05 blocks before the light, which is the near plane of the shadow maps.
 - Opaque quads end it in hardware. Cutout texels end it from alpha 0.5, as in Sodium's material.
 - Translucent quads from alpha 0.1 multiply the light by `mix(texel.rgb, 1, texel.a)`. Every layer counts. Shadow maps only keep the layer nearest to the light.
-- Water uses a weaker rule, see below.
+- Water needs no rule of its own, see below.
 - Lookups use the top mip level of the mod's transmission atlas.
 
 ### Water
 
-The rule is `lightThroughWater` with the constant `WATER_STRENGTH = 0.2`, in `src/main/resources/assets/vibrancy/shaders/include/water_light.glsl`. It takes the colour any other translucent block would let through and applies a fifth of it.
-
-- **Used by:** `include/ray_query_term.glsl` only. Shadow maps still treat water like stained glass, so lake beds are darker there.
-- **Recognised by:** `SectionMesh.isWater`. The centre of the quad's texture coordinates lies in one of the three water sprites that `SectionMesher` reads from the game's fluid models. This also works for resource packs that keep those sprites.
-- **To switch it off:** `WATER_STRENGTH = 1.0` makes water an ordinary translucent block.
-- **To unify:** weaken the water sprites when the transmission atlas is built, which both providers read. This rule then has to go, or water would be weakened twice. That is `water_light.glsl` with its include, `KIND_WATER` and the choice between the two rules in `ray_query_term.glsl`, and the `WATER` kind, `AtlasArea` and `isWater` in `SectionMesh` and `SectionMesher`.
+There is one rule for both kinds of shadow. `render/WaterTransmission.kt` weakens the water sprites when the transmission atlas is built, and rays read the same atlas. Neither the shader nor the structure knows what water is, and a second rule here would weaken it twice. See [rendering features](changes/render-features.md).
 
 ### How the structure reaches the shader
 
@@ -45,9 +40,17 @@ The game cannot bind acceleration structures or storage buffers. GLSL can make a
 | `xy` | the top-level structure |
 | `zw` | a 32 byte record of the light: position relative to the structure's origin, and the address of the section table |
 
-It comes last in the push constants, so the light's own part can grow. Every device has 128 bytes, and a block light uses 64 of them. No Vulkan pipeline or descriptor set of our own is needed.
+It comes last in the push constants, so the light's own part can grow. Every device has 128 bytes, and a block light uses 80 of them: 64 for the light and 16 for the addresses. No Vulkan pipeline or descriptor set of our own is needed.
 
-`GL_EXT_ray_query` needs `#version 460`, which can stand neither in an `#ifdef` nor in an include. `raytraced_light/render.fsh` is 460 for both providers therefore. On OpenGL the game compiles shaders to SPIR-V and translates them back to version 330, so this does not raise the requirement there. A run limited to OpenGL 3.3 confirmed it.
+`GL_EXT_ray_query` needs `#version 460`, which can stand neither in an `#ifdef` nor in an include. There are two files therefore, `raytraced_light/render.fsh` with version 330 for shadow maps and `render_ray_query.fsh` with 460. Both only include `block_light_surface.glsl`, which has all the code. The second one is never compiled unless ray tracing runs. `LightShadowProvider.fragmentShader` says which one a provider needs.
+
+### Asking for the features
+
+The Vulkan device is made once, when the game starts, and what it can do is fixed from then on. The features are only asked for if `rayTracing.enabled` is on in the config file at that moment, because a driver that has trouble with them would otherwise affect players who never use ray tracing. With the setting off the device is made exactly as without the mod.
+
+- **Order at start:** Fabric runs the mod's entrypoint, which reads the config file, before the game makes the device. `RayTracingSupport.request()` reads the setting when the game asks for its list of optional features.
+- **Turned on later:** the choice is saved, shadow maps stay, and the switch's tooltip asks for a restart. `RayTracing.needsRestart` is true. A device that could not do it anyway shows that reason instead.
+- **Turned off:** takes effect at once and frees everything. Turning it on again in the same session needs no restart, as the device still has the features.
 
 ### Where the geometry comes from
 
@@ -72,6 +75,7 @@ A quad takes 20 bytes for shading (texture coordinates, tint and kind). Its corn
 | Case | What happens |
 |---|---|
 | Setting off | Shadow maps. Everything of ray tracing is freed |
+| Turned on in a game that was started with it off | Shadow maps until the game is restarted. One log line with the reason |
 | Not supported (OpenGL, missing extension or feature, changed game classes) | Shadow maps. One log line with the reason |
 | Exception while starting or updating | Shadow maps from the same frame on. One log line with the stack trace. Turning the setting off and on tries again |
 | Single light not ready: still building, next to chunks that are not loaded, or beyond 1024 sections | This light uses a shadow map, next to ray traced ones |
@@ -83,14 +87,15 @@ When ray tracing goes away, the shadow maps of all visible lights are drawn in o
 
 | | |
 |---|---|
-| `VibrancySettings.hardwareRayTracing` | Boolean, default false. Read every frame, no restart |
-| `RayTracing.isAvailable()` | Whether this device can do it. Does not change while the game runs |
+| `VibrancySettings.hardwareRayTracing` | Boolean, default false. Read at start for the device, and every frame |
+| `RayTracing.isAvailable()` | Whether it can be used in this session. Does not change while the game runs |
+| `RayTracing.needsRestart` | Whether only a restart is missing |
 | `RayTracing.unavailableReason()` | Text for the player, or null |
 | `RayTracing.failure` | Why it stopped although supported, or null |
 
 Call all of them on the render thread, after the graphics device exists.
 
-System properties for tests: `vibrancy.rt.disable=true` leaves the Vulkan device as the game makes it. `vibrancy.rt.simulateMissing=true` asks for an extension that does not exist.
+System properties for tests: `vibrancy.rt.disable=true` leaves the Vulkan device as the game makes it, even if the setting is on. `vibrancy.rt.simulateMissing=true` asks for an extension that does not exist.
 
 ## Entities
 
@@ -166,7 +171,7 @@ Pictures of the same scene with both providers, at four times the light strength
 
 - Edges of shadows, most of all of grass and leaves.
 - Shadow maps show a dotted line at the foot of walls. Ray tracing does not.
-- Water is brighter, because of the water rule.
+- Water was brighter with the separate rule used at that time. With the shared rule, see the merged results in [the change record](changes/hardware-ray-tracing.md#tests).
 - Light through two panes of glass has both colours. Shadow maps have one.
 - Tinted light is up to about 8 of 255 lighter with ray tracing. The cause is not known.
 
@@ -207,7 +212,7 @@ Not built:
 | Thin line of misread pixels where geometry meets, visible in the normals view | Gone together with that lookup |
 | Entities lit in flat grey, without shadows | Lit and shadowed like with shadow maps |
 | Assumed 16 pixels per block | Same texel alignment as the shadow maps |
-| Water as strong as stained glass | Own rule |
+| Water as strong as stained glass | The rule of the shadow maps, a quarter of that |
 | Lights beyond the limit were dropped | They use shadow maps |
 
 ## Platform risks
@@ -226,15 +231,16 @@ Only the first row has been tested. The rest is an expectation and needs real ma
 | macOS (MoltenVK) | Plan on no ray queries, so shadow maps |
 | OpenGL, any system | Shadow maps. Tested |
 
-A driver that crashes or hangs cannot be caught. In that case set `vibrancy.rt.disable=true`, or turn the setting off.
+A driver that crashes or hangs cannot be caught. If the game no longer starts, set `rayTracing.enabled` to false in `config/vibrancy_vulkanized.json`, or start with `-Dvibrancy.rt.disable=true`.
 
 ## Repeating the runs
 
-Build with `./gradlew build clientqaJar`, then run `qa/run_client.py <label> <scenario>`. Results go to `qa/runs/<label>/`, which Git ignores.
+Build with `./gradlew build clientqaJar`, then run `qa/run_client.py <label> <scenario>`. Results go to `qa/runs/<label>/`, which Git ignores. Add `--setting rayTracing.enabled=true`, or the device is made without ray queries. Only `rt-restart` goes without.
 
 | Scenario | Purpose |
 |---|---|
 | `rt` | Everything in this document except frame times. `--validation --layer-path DIR --prop skipImprovedTransparency=true` for the validation layer |
 | `rt-terrain` | Generated land in several places |
 | `rt-bench` | Frame times. Add `--size 1920x1080 --distance 8 --max-fps 260` |
+| `rt-restart` | Turning it on in a game that was started with it off |
 | `rt-unavailable` | Fallback. With `--api opengl --gpu-display`, or `--jvm-prop vibrancy.rt.simulateMissing=true` |
