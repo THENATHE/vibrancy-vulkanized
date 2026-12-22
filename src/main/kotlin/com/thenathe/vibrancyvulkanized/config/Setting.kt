@@ -174,8 +174,16 @@ class ChoiceSetting<T : Any>(
     private val describeValue: (T) -> Component,
     lowEndDefault: T? = null,
     reload: SettingReload = SettingReload.NONE,
-    unavailableReason: () -> Component? = { null }
+    unavailableReason: () -> Component? = { null },
+    /** Added to the tooltip while it returns something. */
+    private val notice: () -> Component? = { null }
 ) : Setting<T>(id, category, property, lowEndDefault, reload, unavailableReason) {
+    override val tooltip: Component?
+        get() {
+            val notice = notice() ?: return super.tooltip
+            return super.tooltip?.copy()?.append("\n\n")?.append(notice) ?: notice
+        }
+
     override fun parse(json: JsonElement) = values.firstOrNull { write(it) == json }
 
     override fun toJson(value: T) = write(value)
@@ -190,6 +198,7 @@ class ChoiceSetting<T : Any>(
             property: KMutableProperty0<E>,
             lowEndDefault: E? = null,
             reload: SettingReload = SettingReload.NONE,
+            noinline notice: () -> Component? = { null },
             noinline unavailableReason: () -> Component? = { null }
         ) = ChoiceSetting(
             id,
@@ -200,7 +209,8 @@ class ChoiceSetting<T : Any>(
             { Component.translatable("${Setting.KEY_PREFIX}$id.${it.name.lowercase()}") },
             lowEndDefault,
             reload,
-            unavailableReason
+            unavailableReason,
+            notice
         )
     }
 }

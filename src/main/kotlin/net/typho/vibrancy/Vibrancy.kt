@@ -8,6 +8,7 @@ import com.mojang.renderpearl.api.commands.RenderPass
 import com.mojang.renderpearl.api.textures.FilterMode
 import com.mojang.renderpearl.api.textures.GpuTextureView
 import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.ambient.AmbientLight
 import com.thenathe.vibrancyvulkanized.config.VibrancyConfig
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
@@ -16,7 +17,6 @@ import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.QuadIndices
 import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
 import com.thenathe.vibrancyvulkanized.render.TranslucentDepth
-import com.thenathe.vibrancyvulkanized.render.VanillaLight
 import com.thenathe.vibrancyvulkanized.rt.RayTracing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
@@ -28,7 +28,6 @@ import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
@@ -231,8 +230,10 @@ object Vibrancy : ClientModInitializer {
     /** Everything that needs render passes of its own. */
     private fun prepare(state: LevelRenderState) {
         frame = null
+        val sectionManager = sectionManager
 
         if (!VibrancySettings.enabled || sectionManager == null) {
+            AmbientLight.stop()
             return
         }
 
@@ -246,6 +247,7 @@ object Vibrancy : ClientModInitializer {
         }
 
         SkyLight.prepare(frame)
+        AmbientLight.prepare(frame, sectionManager)
         QuadIndices.upload()
         this.frame = frame
     }
@@ -354,12 +356,12 @@ object Vibrancy : ClientModInitializer {
             sectionsChangedThisFrame = 0
         }
 
-        ClientTickEvents.END_CLIENT_TICK.register(VanillaLight::tick)
         ClientLifecycleEvents.CLIENT_STOPPING.register {
             BlockLightRenderer.close()
             SkyLight.shadows.close()
             EntityGeometry.close()
             SubtleLightAtlas.close()
+            AmbientLight.stop()
         }
 
         CommonLifecycleEvents.TAGS_LOADED.register { _, _ ->

@@ -22,6 +22,12 @@ object VibrancySettings {
     @JvmField
     var vanillaLight = VanillaLightMode.UNCHANGED
 
+    /** Light that bounces off surfaces. [GlobalIllumination.RAY_TRACED] is only a wish, like [hardwareRayTracing]. */
+    @JvmField
+    var globalIllumination = GlobalIllumination.OFF
+    @JvmField
+    var globalIlluminationStrength = 1f
+
     @JvmField
     var raytracedLightsEnabled = true
     /** The nearest lights on screen are drawn, up to this many. */
@@ -103,6 +109,12 @@ object VibrancySettings {
 enum class VanillaLightMode {
     UNCHANGED,
     SMOOTH
+}
+
+enum class GlobalIllumination {
+    OFF,
+    ON,
+    RAY_TRACED
 }
 
 enum class EntityShadowMethod {
