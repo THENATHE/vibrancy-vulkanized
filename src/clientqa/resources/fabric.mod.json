@@ -4,6 +4,6 @@
     "version": "1",
     "name": "Vibrancy: Vulkanized client QA driver (development only)",
     "environment": "client",
-    "entrypoints": { "fabric-client-gametest": ["com.thenathe.vibrancyvulkanized.qa.VibrancyQa", "com.thenathe.vibrancyvulkanized.qa.RayTracingQa", "com.thenathe.vibrancyvulkanized.qa.AmbientQa", "com.thenathe.vibrancyvulkanized.qa.ShadingQa", "com.thenathe.vibrancyvulkanized.qa.TimingQa"] },
+    "entrypoints": { "fabric-client-gametest": ["com.thenathe.vibrancyvulkanized.qa.VibrancyQa", "com.thenathe.vibrancyvulkanized.qa.RayTracingQa", "com.thenathe.vibrancyvulkanized.qa.AmbientQa", "com.thenathe.vibrancyvulkanized.qa.ShadingQa", "com.thenathe.vibrancyvulkanized.qa.TimingQa", "com.thenathe.vibrancyvulkanized.qa.ReadmeQa"] },
     "depends": { "fabric-client-gametest-api-v1": "*", "vibrancy_vulkanized": "*" }
 }
