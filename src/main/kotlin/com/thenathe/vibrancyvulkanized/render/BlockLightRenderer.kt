@@ -220,6 +220,7 @@ object BlockLightRenderer {
         }
 
         bindTerrainTextures(pass)
+        EntityShadowMaps.bind(pass)
         QuadIndices.bind(pass)
         boundGeometry = null
 
@@ -255,6 +256,7 @@ object BlockLightRenderer {
         }
 
         val providers = providers
+        EntityShadowMaps.bind(pass)
 
         for (light in visible) {
             for (provider in providers) {
@@ -269,9 +271,9 @@ object BlockLightRenderer {
         pass.disableScissor()
     }
 
-    /** Binds the shadows of one light and returns the flags to pass to the shader. */
+    /** Binds the shadows of one light and returns the flags to pass to the shader. Those of entities are bound for all lights. */
     fun bindShadows(pass: RenderPass, light: RaytracedLight, shadows: LightShadowProvider) =
-        shadows.bind(pass, light) or EntityShadowMaps.bind(pass, light)
+        shadows.bind(pass, light) or (light.entityShadows?.flags ?: 0)
 
     /** Blocks near the light changed. */
     fun invalidate(light: RaytracedLight) {

@@ -6,6 +6,7 @@ import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.CubeShadowProjection
 import com.thenathe.vibrancyvulkanized.render.DrawList
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
+import com.thenathe.vibrancyvulkanized.render.EntityShadowMaps
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.LightLimit
 import com.thenathe.vibrancyvulkanized.render.LightPipelines
@@ -81,6 +82,9 @@ open class RaytracedLight(
     var wantsRays = false
     /** How much of the light has ray traced shadows, the rest uses its shadow map. Null if it just came into view. */
     var tracedShare: Float? = null
+
+    /** Null while no entity casts a shadow from this light. */
+    var entityShadows: EntityShadowMaps.Row? = null
 
     var animatedTextures: Collection<TextureAtlasSprite> = listOf()
         protected set
@@ -247,6 +251,9 @@ open class RaytracedLight(
         return info.color.mul(brightness, Vector3f())
     }
 
+    private val entityShadowRow: Float
+        get() = (entityShadows?.index ?: 0).toFloat()
+
     private val specularStrength: Float
         get() = if (VibrancySettings.specularEnabled) VibrancySettings.specularStrength else 0f
 
@@ -301,7 +308,7 @@ open class RaytracedLight(
                     flags.toFloat()
                 )
                 .vec4(color.x, color.y, color.z, specularStrength)
-                .vec4(frame.ageOf(region), region.id.toFloat(), VibrancySettings.specularExponent, 0f)
+                .vec4(frame.ageOf(region), region.id.toFloat(), VibrancySettings.specularExponent, entityShadowRow)
                 .also { shadows.writeShadowData(it, this) }
                 .push(pass)
             BlockLightRenderer.bindGeometry(pass, resources.geometryBuffer)
@@ -330,7 +337,7 @@ open class RaytracedLight(
                         flags.toFloat()
                     )
                     .vec4(color.x, color.y, color.z, specularStrength)
-                    .vec4(0f, 0f, VibrancySettings.specularExponent, 0f)
+                    .vec4(0f, 0f, VibrancySettings.specularExponent, entityShadowRow)
                     .also { shadows.writeShadowData(it, this) }
                     .push(pass)
                 batch.bindTexture(pass)
