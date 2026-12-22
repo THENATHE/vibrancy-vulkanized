@@ -8,6 +8,9 @@ object VibrancySettings {
     /** Off means that the game looks as if the mod weren't there. */
     @JvmField
     var enabled = true
+    /** Whether lights shine on water, glass and other translucent surfaces. */
+    @JvmField
+    var translucentLightEnabled = true
 
     /** Entity models are lit the same from every side, which leaves shading to the lights. */
     @JvmField
@@ -32,8 +35,14 @@ object VibrancySettings {
     /** Shadow maps redrawn per frame because of animated textures such as water. Each light is redrawn at most once per tick. */
     @JvmField
     var animatedShadowMapUpdatesPerFrame = 8
+    /** Highlights of block lights on blocks and items that have a material texture. */
+    @JvmField
+    var specularEnabled = true
     @JvmField
     var specularStrength = 1f
+    /** Higher values make highlights smaller and sharper. */
+    @JvmField
+    var specularExponent = 1f
     @JvmField
     var flickerStrength = 1f
 
@@ -46,6 +55,9 @@ object VibrancySettings {
     var entityShadowDistance = 32
     @JvmField
     var maxEntityShadowLights = 24
+    /** Leaves out the game's round shadows under entities that have real ones. */
+    @JvmField
+    var hideVanillaEntityShadows = true
 
     @JvmField
     var subtleLightsEnabled = true
@@ -64,6 +76,9 @@ object VibrancySettings {
     /** How far from the camera, in blocks, entities cast sky light shadows. */
     @JvmField
     var skyLightEntityShadowDistance = 64
+    /** Whether sky light also shines on entities, not only on terrain. */
+    @JvmField
+    var skyLightOnEntities = true
 
     /** Only a wish, the device may not be able to. */
     @JvmField

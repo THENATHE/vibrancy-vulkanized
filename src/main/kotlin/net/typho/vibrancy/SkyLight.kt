@@ -2,20 +2,20 @@ package net.typho.vibrancy
 
 import com.mojang.logging.LogUtils
 import com.mojang.renderpearl.api.commands.RenderPass
-import com.mojang.renderpearl.api.pipeline.IndexType
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
+import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.LightPipelines
 import com.thenathe.vibrancyvulkanized.render.PushConstants
 import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider
 import com.thenathe.vibrancyvulkanized.render.SkyShadowProvider
+import com.thenathe.vibrancyvulkanized.render.drawVisibleTerrain
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.util.Mth
 import net.minecraft.world.level.dimension.DimensionType
-import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
-import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
+import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
@@ -132,66 +132,71 @@ object SkyLight {
         }
     }
 
-    fun render(pass: RenderPass, frame: LightFrame) {
-        val sectionManager = Vibrancy.sectionManager as RenderSectionManagerAccessor?
-
-        if (!isRendered || sectionManager == null) {
+    fun render(pass: RenderPass, frame: LightFrame, translucent: Boolean) {
+        if (!isRendered) {
             return
         }
 
-        val chunkRenderer = sectionManager.`vibrancy$chunkRenderer`() as? DefaultChunkRendererAccessor ?: return
-        val indices = chunkRenderer.`vibrancy$sharedIndexBuffer`().bufferObject ?: return
-        val pipeline = LightPipelines.skyLight(shadows)
+        val pipeline = LightPipelines.skyLight(shadows, translucent = translucent)
 
         if (!LightPipelines.use(pass, pipeline)) {
             return
         }
 
         BlockLightRenderer.bindTerrainTextures(pass)
-        pass.setIndexBuffer(indices, IndexType.INT)
 
         val flags = shadows.bind(pass)
-        val drawContext = chunkRenderer.`vibrancy$drawContext`()
-        drawContext.setContext(pass, pipeline)
 
-        // everything the camera sees is lit, which are the draws Sodium already has for this frame
-        for (renderList in Vibrancy.sectionManager!!.renderLists.iterator(false)) {
-            val region = renderList.region
-            val resources = region.resources ?: continue
-            var isBound = false
+        drawVisibleTerrain(pass, pipeline, translucent) { region ->
+            PushConstants.begin()
+                .mat4(shadows.shadowMatrix)
+                .vec4(
+                    (region.originX - frame.camera.intX).toFloat(),
+                    (region.originY - frame.camera.intY).toFloat(),
+                    (region.originZ - frame.camera.intZ).toFloat(),
+                    flags.toFloat()
+                )
+                .vec4(lightDirection.x, lightDirection.y, lightDirection.z, frame.ageOf(region))
+                .vec4(lightColor.x, lightColor.y, lightColor.z, region.id.toFloat())
+                .push(pass)
+        }
+    }
 
-            for (terrainPass in Vibrancy.solidPasses) {
-                if (region.getStorage(terrainPass) == null) {
-                    continue
-                }
-
-                val batch = region.getCachedBatch(terrainPass)
-
-                if (batch.isEmpty) {
-                    continue
-                }
-
-                if (!isBound) {
-                    PushConstants.begin()
-                        .mat4(shadows.shadowMatrix)
-                        .vec4(
-                            (region.originX - frame.camera.intX).toFloat(),
-                            (region.originY - frame.camera.intY).toFloat(),
-                            (region.originZ - frame.camera.intZ).toFloat(),
-                            flags.toFloat()
-                        )
-                        .vec4(lightDirection.x, lightDirection.y, lightDirection.z, 0f)
-                        .vec4(lightColor.x, lightColor.y, lightColor.z, 0f)
-                        .push(pass)
-                    pass.setVertexBuffer(0, resources.geometryBuffer.slice())
-                    isBound = true
-                }
-
-                batch.draw(drawContext)
-                Vibrancy.drawCallsThisFrame++
-            }
+    fun renderEntities(pass: RenderPass, frame: LightFrame, translucent: Boolean) {
+        if (!isRendered || !VibrancySettings.skyLightOnEntities) {
+            return
         }
 
-        drawContext.endDraw()
+        val camera = Vec3(frame.camera.x, frame.camera.y, frame.camera.z)
+        val flags = shadows.bind(pass)
+
+        for (entity in EntityGeometry.entries) {
+            val strength = entityStrength(sqrt(entity.bounds.distanceToSqr(camera)).toFloat())
+
+            if (!entity.isVisible || strength <= 0f || !entity.hasDraws(translucent)) {
+                continue
+            }
+
+            for (draw in entity.draws) {
+                // without a light level there is no telling whether the sky is above it
+                if (draw.isTranslucent != translucent || !draw.format.contains("UV2") || !LightPipelines.use(pass, LightPipelines.skyLight(shadows, draw.format, translucent))) {
+                    continue
+                }
+
+                PushConstants.begin()
+                    .mat4(shadows.shadowMatrix)
+                    .vec4(0f, 0f, 0f, flags.toFloat())
+                    .vec4(lightDirection.x, lightDirection.y, lightDirection.z, 0f)
+                    .vec4(lightColor.x * strength, lightColor.y * strength, lightColor.z * strength, 0f)
+                    .push(pass)
+                draw.draw(pass)
+            }
+        }
+    }
+
+    /** Entities further away than their shadows reach are not lit, so the light on them fades out before that. */
+    private fun entityStrength(distance: Float): Float {
+        val end = VibrancySettings.skyLightEntityShadowDistance.toFloat()
+        return ((end - distance) / (end * 0.25f)).coerceIn(0f, 1f)
     }
 }

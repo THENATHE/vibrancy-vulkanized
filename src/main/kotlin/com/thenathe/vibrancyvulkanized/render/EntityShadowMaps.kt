@@ -16,11 +16,19 @@ import java.util.IdentityHashMap
  */
 object EntityShadowMaps {
     private const val FLAG_ENTITIES = 1
+    private const val FLAG_TINT = 4
 
     private val maps = IdentityHashMap<RaytracedLight, ShadowMap>()
     private val pool = ShadowMap.Pool(CubeShadowProjection.MAP_WIDTH, CubeShadowProjection.FACE_SIZE, false, "Light entity shadow map")
+    /** Only for lights near slimes and other translucent models. */
+    private val tintMaps = IdentityHashMap<RaytracedLight, ShadowMap>()
+    private val tintPool = ShadowMap.Pool(CubeShadowProjection.MAP_WIDTH, CubeShadowProjection.FACE_SIZE, true, "Light entity tint map")
 
-    val bindGroupLayout: BindGroupLayout = BindGroupLayout.builder().withUniform("u_EntityShadowTex", UniformType.COMBINED_IMAGE_SAMPLER).build()
+    val bindGroupLayout: BindGroupLayout = BindGroupLayout.builder()
+        .withUniform("u_EntityShadowTex", UniformType.COMBINED_IMAGE_SAMPLER)
+        .withUniform("u_EntityTintTex", UniformType.COMBINED_IMAGE_SAMPLER)
+        .withUniform("u_EntityTintDepthTex", UniformType.COMBINED_IMAGE_SAMPLER)
+        .build()
 
     val count: Int
         get() = maps.size
@@ -43,14 +51,23 @@ object EntityShadowMaps {
         maps.entries.removeIf { (light, map) ->
             (light !in lit).also { if (it) pool.release(map) }
         }
+        tintMaps.entries.removeIf { (light, map) ->
+            (lit[light]?.any { it.castsTint } != true).also { if (it) tintPool.release(map) }
+        }
 
         for ((light, entities) in lit) {
             draw(light, maps.getOrPut(light) { pool.acquire() }, entities, frame)
+
+            if (entities.any { it.castsTint }) {
+                draw(light, tintMaps.getOrPut(light) { tintPool.acquire() }, entities.filter { it.castsTint }, frame)
+            }
         }
     }
 
     private fun draw(light: RaytracedLight, map: ShadowMap, entities: List<EntityGeometry.Entry>, frame: LightFrame) {
-        map.update({ "Update light entity shadow map" }) { pass ->
+        val isTint = map.hasColor
+
+        map.update({ if (isTint) "Update light entity tint map" else "Update light entity shadow map" }) { pass ->
             for (face in 0 until CubeShadowProjection.FACES) {
                 val seen = entities.filter {
                     CubeShadowProjection.isInFace(
@@ -71,7 +88,7 @@ object EntityShadowMaps {
                 pass.setViewport(face * CubeShadowProjection.FACE_SIZE, 0, CubeShadowProjection.FACE_SIZE, CubeShadowProjection.FACE_SIZE)
 
                 for (draw in seen.flatMap { it.draws }) {
-                    if (!LightPipelines.use(pass, LightPipelines.blockLightShadowMap(false, draw.format))) {
+                    if ((isTint && !draw.castsTint) || !LightPipelines.use(pass, LightPipelines.blockLightShadowMap(isTint, draw.format))) {
                         continue
                     }
 
@@ -82,7 +99,7 @@ object EntityShadowMaps {
                             (frame.camera.z - light.z).toFloat(),
                             light.info.radius
                         )
-                        .vec4(face.toFloat(), 0f, 0f, 0f)
+                        .vec4(face.toFloat(), if (isTint) EntityGeometry.CUTOUT else draw.shadowCutoff, 0f, 0f)
                         .push(pass)
                     draw.draw(pass)
                 }
@@ -93,16 +110,24 @@ object EntityShadowMaps {
     /** Returns the flags to pass to the shader. */
     fun bind(pass: RenderPass, light: RaytracedLight): Int {
         val map = maps[light]
-        pass.setUniform("u_EntityShadowTex", (map ?: ShadowMap.empty).depth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST))
-        return if (map != null) FLAG_ENTITIES else 0
+        val tint = tintMaps[light]
+        val sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
+
+        pass.setUniform("u_EntityShadowTex", (map ?: ShadowMap.empty).depth, sampler)
+        pass.setUniform("u_EntityTintTex", (tint ?: ShadowMap.empty).color, sampler)
+        pass.setUniform("u_EntityTintDepthTex", (tint ?: ShadowMap.empty).depth, sampler)
+
+        return (if (map != null) FLAG_ENTITIES else 0) or (if (tint != null) FLAG_TINT else 0)
     }
 
     fun release(light: RaytracedLight) {
         maps.remove(light)?.let { pool.release(it) }
+        tintMaps.remove(light)?.let { tintPool.release(it) }
     }
 
     fun close() {
         maps.keys.toList().forEach(::release)
         pool.close()
+        tintPool.close()
     }
 }

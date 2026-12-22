@@ -6,7 +6,7 @@
 
 layout(push_constant) uniform ShadowMap {
     vec4 u_Origin; // terrain: region origin, entities: camera, both relative to the light, w: light radius
-    vec4 u_Face;
+    vec4 u_Face; // y: alpha below which entities are left out
 };
 
 uniform sampler2D u_BlockTex;
@@ -41,7 +41,7 @@ void main() {
 #else
     vec3 position = Position;
 
-    v_AlphaCutoff = 0.1;
+    v_AlphaCutoff = u_Face.y;
     v_TexCoord = UV0;
 #ifdef HAS_COLOR
     v_Color = Color;

@@ -1,0 +1,41 @@
+package com.thenathe.vibrancyvulkanized.render
+
+import com.mojang.renderpearl.api.commands.RenderPass
+import com.thenathe.vibrancyvulkanized.VibrancySettings
+
+/** Puts translucent surfaces into the depth buffer, so that only the nearest one in every pixel is lit. */
+object TranslucentDepth {
+    fun render(pass: RenderPass, frame: LightFrame) {
+        if (VibrancySettings.translucentLightEnabled) {
+            renderTerrain(pass, frame)
+        }
+
+        for (draw in EntityGeometry.entries.filter { it.isVisible }.flatMap { it.draws }) {
+            if (draw.isTranslucent && LightPipelines.use(pass, LightPipelines.surfaceDepth(draw.format))) {
+                PushConstants.begin().vec4(0f, 0f, 0f, 0f).push(pass)
+                draw.draw(pass)
+            }
+        }
+    }
+
+    private fun renderTerrain(pass: RenderPass, frame: LightFrame) {
+        val pipeline = LightPipelines.surfaceDepth()
+
+        if (!LightPipelines.use(pass, pipeline)) {
+            return
+        }
+
+        BlockLightRenderer.bindTerrainTextures(pass)
+
+        drawVisibleTerrain(pass, pipeline, true) { region ->
+            PushConstants.begin()
+                .vec4(
+                    (region.originX - frame.camera.intX).toFloat(),
+                    (region.originY - frame.camera.intY).toFloat(),
+                    (region.originZ - frame.camera.intZ).toFloat(),
+                    0f
+                )
+                .push(pass)
+        }
+    }
+}

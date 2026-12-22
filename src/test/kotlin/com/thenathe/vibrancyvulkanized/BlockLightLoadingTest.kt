@@ -67,7 +67,7 @@ class BlockLightLoadingTest {
         BlockLightInfoLoader.onResourceManagerReload(manager(pack("both",
             "block_light/stone" to """{"type": "vibrancy:raytraced", "color": [1, 0, 0], "radius": 4}""",
             "block_lights/by_block/dirt" to """{"type": "vibrancy:raytraced_point", "color": [0, 1, 0], "brightness": 0.5, "radius": 8, "flicker": 0.1}""",
-            "block_lights/by_block/gravel" to """{"type": "vibrancy:subtle", "shape": 1, "offset": [0.5, 0.2, 0.5], "color": [0, 0, 1], "brightness": 2}"""
+            "block_lights/by_block/gravel" to """{"type": "vibrancy:subtle", "shape": 1, "offset": [0.5, 0.2, 0.5], "color": [0, 0, 1], "brightness": 2, "flicker": 0.2}"""
         )))
 
         assertEquals(4f, raytraced(Blocks.STONE)?.radius)
@@ -75,6 +75,7 @@ class BlockLightLoadingTest {
         assertEquals(0.5f, raytraced(Blocks.DIRT)?.color?.y())
         assertEquals(0.1f, raytraced(Blocks.DIRT)?.flicker)
         assertEquals(0x0000FF, subtle(Blocks.GRAVEL)!!.color and 0xFFFFFF)
+        assertEquals(0.2f, subtle(Blocks.GRAVEL)!!.flicker)
     }
 
     @Test
@@ -165,7 +166,7 @@ class BlockLightLoadingTest {
 
         val candles = BuiltInRegistries.BLOCK.filter { BuiltInRegistries.BLOCK.getKey(it).path.endsWith("candle") }
         assertEquals(17, candles.size)
-        candles.forEach { assertNotNull(BlockLightType.Subtle.registry[it.defaultBlockState().setValue(BlockStateProperties.LIT, true)], it.toString()) }
+        candles.forEach { assertEquals(0.2f, BlockLightType.Subtle.registry[it.defaultBlockState().setValue(BlockStateProperties.LIT, true)]?.flicker, it.toString()) }
     }
 
     @Test

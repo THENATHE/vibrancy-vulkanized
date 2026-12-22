@@ -1,15 +1,22 @@
 package net.typho.vibrancy
 
+import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.platform.NativeImage
+import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.renderpearl.api.commands.RenderPass
+import com.mojang.renderpearl.api.textures.FilterMode
+import com.mojang.renderpearl.api.textures.GpuTextureView
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.config.VibrancyConfig
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
+import com.thenathe.vibrancyvulkanized.render.EntityMaterials
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.QuadIndices
 import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
+import com.thenathe.vibrancyvulkanized.render.TranslucentDepth
+import com.thenathe.vibrancyvulkanized.render.VanillaLight
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
@@ -20,6 +27,7 @@ import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
@@ -30,6 +38,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntry
 import net.minecraft.client.core.registries.BuiltInClientRegistries
 import net.minecraft.client.core.registries.ClientRegistries
+import net.minecraft.client.renderer.RenderPassLayouts
 import net.minecraft.client.renderer.state.level.LevelRenderState
 import net.minecraft.client.renderer.texture.SpriteContents
 import net.minecraft.client.renderer.texture.TextureAtlas
@@ -52,6 +61,8 @@ import net.typho.vibrancy.storage.BlockLightStorage
 import net.typho.vibrancy.storage.RaytracedLight
 import net.typho.vibrancy.storage.SubtleLightStorage
 import org.joml.Matrix4f
+import java.util.Optional
+import java.util.OptionalDouble
 import kotlin.math.max
 
 object Vibrancy : ClientModInitializer {
@@ -81,6 +92,8 @@ object Vibrancy : ClientModInitializer {
 
     @JvmField
     val solidPasses = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
+    @JvmField
+    val translucentPasses = listOf(DefaultTerrainRenderPasses.TRANSLUCENT)
 
     @JvmField
     var sectionsChangedThisFrame = 0
@@ -236,18 +249,70 @@ object Vibrancy : ClientModInitializer {
         this.frame = frame
     }
 
-    private fun render(pass: RenderPass) {
-        val frame = frame ?: return
+    private fun bindSodiumUniforms(pass: RenderPass) {
         val uniforms = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$uniformBufferManager`()
 
         pass.setUniform("u_Globals", uniforms.uniformBuffer)
-        BlockLightRenderer.render(pass, frame)
+        pass.setUniform("u_SectionTimeInfo", uniforms.sectionTimeInfo)
+    }
 
-        if (VibrancySettings.subtleLightsEnabled) {
-            SubtleLightStorage.render(pass, frame)
+    /** Lights the terrain that was just drawn. */
+    private fun renderTerrain(pass: RenderPass, translucent: Boolean) {
+        val frame = frame ?: return
+
+        if (translucent && !VibrancySettings.translucentLightEnabled) {
+            return
         }
 
-        SkyLight.render(pass, frame)
+        bindSodiumUniforms(pass)
+        BlockLightRenderer.render(pass, frame, translucent)
+
+        if (VibrancySettings.subtleLightsEnabled) {
+            SubtleLightStorage.render(pass, frame, translucent)
+        }
+
+        SkyLight.render(pass, frame, translucent)
+    }
+
+    private fun renderEntities(pass: RenderPass, translucent: Boolean) {
+        val frame = frame ?: return
+
+        bindSodiumUniforms(pass)
+        BlockLightRenderer.renderEntities(pass, frame, translucent)
+        SkyLight.renderEntities(pass, frame, translucent)
+    }
+
+    /**
+     * With improved transparency the game blends all translucent surfaces at once and never writes their depth, so there is
+     * no point in between where they could be lit one after the other. The nearest of them are lit afterwards instead.
+     */
+    @JvmStatic
+    fun renderAfterImprovedTransparency(target: RenderTarget, waterMask: GpuTextureView) {
+        val frame = frame
+
+        if (frame != null) {
+            RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                { "Light on translucent surfaces" },
+                RenderPassLayouts.COLOR_DEPTH,
+                target.colorTextureView!!,
+                Optional.empty(),
+                target.depthTextureView!!,
+                OptionalDouble.empty()
+            ).use { pass ->
+                pass.setUniform("WaterMaskSampler", waterMask, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST))
+                bindSodiumUniforms(pass)
+                TranslucentDepth.render(pass, frame)
+                renderTerrain(pass, true)
+                renderEntities(pass, true)
+            }
+        }
+
+        endFrame()
+    }
+
+    private fun endFrame() {
+        EntityGeometry.endFrame()
+        frame = null
     }
 
     override fun onInitializeClient() {
@@ -262,18 +327,33 @@ object Vibrancy : ClientModInitializer {
             prepare(it.levelState())
         }
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
-            render(it.renderPass())
+            renderTerrain(it.renderPass(), false)
         }
         LevelRenderEvents.AFTER_SOLID_FEATURES.register {
-            frame?.let { frame -> BlockLightRenderer.renderEntities(it.renderPass(), frame) }
+            renderEntities(it.renderPass(), false)
+        }
+        LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register {
+            if (it.oitStage() == null) {
+                renderEntities(it.renderPass(), true)
+            }
+        }
+        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register {
+            if (it.oitStage() == null) {
+                renderTerrain(it.renderPass(), true)
+            }
         }
         LevelRenderEvents.AFTER_RENDER_PASS.register {
-            EntityGeometry.endFrame()
+            // otherwise the frame goes on in renderAfterImprovedTransparency
+            if (!Minecraft.getInstance().gameRenderer.useImprovedTransparency()) {
+                endFrame()
+            }
+
             VibrancyDebugInfo.selectedLight = null
             sectionsChangedLastFrame = sectionsChangedThisFrame
             sectionsChangedThisFrame = 0
         }
 
+        ClientTickEvents.END_CLIENT_TICK.register(VanillaLight::tick)
         ClientLifecycleEvents.CLIENT_STOPPING.register {
             BlockLightRenderer.close()
             SkyLight.shadows.close()
@@ -289,5 +369,6 @@ object Vibrancy : ClientModInitializer {
         val resources = ResourceLoader.get(PackType.CLIENT_RESOURCES)
         resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader)
         resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader)
+        resources.registerReloadListener(id("entity_materials"), EntityMaterials)
     }
 }

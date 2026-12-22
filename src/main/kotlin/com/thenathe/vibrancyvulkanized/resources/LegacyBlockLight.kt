@@ -12,7 +12,7 @@ object LegacyBlockLight {
     private const val SUBTLE = "vibrancy:subtle"
 
     /** Fields of subtle lights that this renderer has no use for. */
-    private val unusedBySubtle = listOf("shape", "offset", "flicker")
+    private val unusedBySubtle = listOf("shape", "offset")
 
     fun convert(legacy: JsonObject): JsonObject {
         val json = legacy.deepCopy()
@@ -30,6 +30,7 @@ object LegacyBlockLight {
             SUBTLE -> {
                 unusedBySubtle.forEach { json.remove(it) }
                 json.limit("brightness", 0f, 1f)
+                json.limit("flicker", 0f, 1f)
             }
         }
 

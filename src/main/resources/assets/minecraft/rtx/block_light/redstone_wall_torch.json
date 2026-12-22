@@ -2,6 +2,7 @@
   "type": "vibrancy:subtle",
   "color": [ 1, 0, 0 ],
   "brightness": 0.2,
+  "flicker": 0.05,
   "enabled": {
     "default": false,
     "entries": [

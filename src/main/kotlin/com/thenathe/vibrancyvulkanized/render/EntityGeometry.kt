@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.StagedVertexBuffer
 import net.minecraft.client.renderer.SubmitNodeStorage
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
+import net.minecraft.client.renderer.entity.state.AvatarRenderState
 import net.minecraft.client.renderer.entity.state.EntityRenderState
 import net.minecraft.client.renderer.feature.BlockModelFeatureRenderer
 import net.minecraft.client.renderer.feature.CustomFeatureRenderer
@@ -22,7 +23,6 @@ import net.minecraft.client.renderer.feature.MovingBlockFeatureRenderer
 import net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer
 import net.minecraft.client.renderer.feature.submit.SubmitNode
 import net.minecraft.client.renderer.rendertype.PreparedRenderType
-import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.phys.AABB
@@ -36,6 +36,9 @@ import net.typho.vibrancy.storage.RaytracedLight
  */
 object EntityGeometry {
     private const val MAX_ENTRIES = 256
+    /** Same as the game's own models. */
+    const val CUTOUT = 0.1f
+    private const val TINT_CUTOFF = 0.95f
 
     // parts of render type names that are effects rather than something light falls on
     private val ignoredRenderTypes = listOf(
@@ -49,19 +52,36 @@ object EntityGeometry {
         /** False for what is only there because its shadow might be on screen. */
         @JvmField
         val isVisible: Boolean,
+        internal val canCastTint: Boolean,
         internal val submit: (PoseStack, SubmitNodeStorage) -> Unit
     ) {
         var draws: List<Draw> = listOf()
             internal set
+
+        val castsTint: Boolean
+            get() = draws.any { it.castsTint }
+
+        fun hasDraws(translucent: Boolean) = draws.any { it.isTranslucent == translucent }
     }
 
     class Draw(
         @JvmField
         val format: VertexFormat,
         private val renderType: PreparedRenderType,
-        private val stagedDraw: StagedVertexBuffer.Draw
+        private val stagedDraw: StagedVertexBuffer.Draw,
+        /** Drawn after everything solid, and blended with it. */
+        @JvmField
+        val isTranslucent: Boolean,
+        /** Lets light through where it is translucent. */
+        @JvmField
+        val castsTint: Boolean
     ) {
+        /** The alpha from which it stops light entirely. */
+        val shadowCutoff: Float
+            get() = if (castsTint) TINT_CUTOFF else CUTOUT
+
         private val texture = renderType.textures.first { it.name == "Sampler0" }
+        private val material = EntityMaterials.of(texture.textureView)
 
         fun draw(pass: RenderPass) {
             val info = vertices.getExecuteInfo(stagedDraw) ?: return
@@ -73,17 +93,7 @@ object EntityGeometry {
             Vibrancy.drawCallsThisFrame++
         }
 
-        /** Only blocks and items have a material texture. */
         fun bindMaterial(pass: RenderPass) {
-            val textures = Minecraft.getInstance().textureManager
-
-            @Suppress("DEPRECATION")
-            val material = if (texture.textureView === textures.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView()) {
-                textures.getTexture(Vibrancy.materialAtlasLocation).textureView()
-            } else {
-                BlockLightRenderer.noMaterial
-            }
-
             pass.setUniform("u_MaterialTex", material, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST))
         }
     }
@@ -166,13 +176,15 @@ object EntityGeometry {
                 return
             }
 
-            output.add(Entry(bounds, isVisible) { poseStack, storage ->
+            // skins are drawn as translucent too, but hardly ever are
+            output.add(Entry(bounds, isVisible, state !is AvatarRenderState) { poseStack, storage ->
                 dispatcher.submit(state, levelState.cameraRenderState, state.x - camera.x, state.y - camera.y, state.z - camera.z, poseStack, storage)
             })
         }
 
         for (state in levelState.entityRenderStates) {
             state.getData(Vibrancy.entityIdRenderStateKey)?.let { extracted.add(it) }
+            VanillaEntityShadows.update(state, camera)
             add(state, true)
         }
 
@@ -203,7 +215,7 @@ object EntityGeometry {
                 return
             }
 
-            output.add(Entry(bounds, isVisible) { poseStack, storage ->
+            output.add(Entry(bounds, isVisible, true) { poseStack, storage ->
                 poseStack.pushPose()
                 poseStack.translate(pos.x - camera.x, pos.y - camera.y, pos.z - camera.z)
                 dispatcher.submit(state, poseStack, storage, levelState.cameraRenderState)
@@ -269,7 +281,7 @@ object EntityGeometry {
                 }
             }
 
-            entry.draws = submits.flatMap { (type, submits) -> prepare(context, renderers.getValue(type), submits) }
+            entry.draws = submits.flatMap { (type, submits) -> prepare(context, renderers.getValue(type), submits, entry.canCastTint) }
         }
 
         renderers.values.forEach { it.finishPrepare(context) }
@@ -277,7 +289,7 @@ object EntityGeometry {
         uploaded = true
     }
 
-    private fun prepare(context: FeatureFrameContext, renderer: RenderTypeFeatureRenderer<*>, submits: List<SubmitNode>): List<Draw> {
+    private fun prepare(context: FeatureFrameContext, renderer: RenderTypeFeatureRenderer<*>, submits: List<SubmitNode>, canCastTint: Boolean): List<Draw> {
         @Suppress("UNCHECKED_CAST")
         (renderer as RenderTypeFeatureRenderer<SubmitNode>).prepareGroup(context, submits, false)
 
@@ -286,12 +298,18 @@ object EntityGeometry {
             val renderType = group.drawRenderTypes[it]
             val draw = group.draws[it]
 
-            if (isLit(renderType, draw)) Draw(draw.format, renderType, draw) else null
+            if (isLit(renderType, draw)) {
+                val isBlended = isBlended(renderType)
+                Draw(draw.format, renderType, draw, isBlended, isBlended && canCastTint)
+            } else null
         }
 
         renderer.groups.clear()
         return draws
     }
+
+    private fun isBlended(renderType: PreparedRenderType) =
+        renderType.pipelineProvider.apply(null)?.colorTargetStates?.any { it?.blendFunction()?.isPresent == true } ?: true
 
     private fun isLit(renderType: PreparedRenderType, draw: StagedVertexBuffer.Draw) =
         draw.primitiveTopology == PrimitiveTopology.QUADS &&

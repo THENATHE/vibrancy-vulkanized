@@ -8,9 +8,11 @@ import net.minecraft.util.ARGB
 import net.typho.vibrancy.storage.SubtleLightSection
 import org.lwjgl.system.MemoryUtil
 import java.nio.ByteBuffer
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
- * Holds the light grids of many sections in ordinary 2D textures, as the game's rendering API has no 3D ones. A tile is
+ * Holds the light grids of many sections in ordinary 2D textures, with how much the light flickers in the alpha channel, as the game's rendering API has no 3D ones. A tile is
  * one grid with its layers laid out in rows of [LAYERS_PER_ROW].
  */
 object SubtleLightAtlas {
@@ -92,16 +94,30 @@ object SubtleLightAtlas {
             isEmpty = true
         }
 
-        fun set(x: Int, y: Int, z: Int, color: Int) {
+        /** Adds a light at a block that may be up to one outside of the grid. [flicker] goes from 0 to 1. */
+        fun add(x: Int, y: Int, z: Int, color: Int, flicker: Float) {
+            SubtleLightFalloff.forEachBlock { offsetX, offsetY, offsetZ, strength ->
+                if (x + offsetX in 0 until SIZE && y + offsetY in 0 until SIZE && z + offsetZ in 0 until SIZE) {
+                    brighten(x + offsetX, y + offsetY, z + offsetZ, color, strength, flicker)
+                }
+            }
+        }
+
+        private fun brighten(x: Int, y: Int, z: Int, color: Int, strength: Float, flicker: Float) {
             val texelX = z % LAYERS_PER_ROW * SIZE + x
             val texelY = z / LAYERS_PER_ROW * SIZE + y
             val index = (texelX + texelY * TILE_WIDTH) * 4
 
-            data.put(index, ARGB.red(color).toByte())
-            data.put(index + 1, ARGB.green(color).toByte())
-            data.put(index + 2, ARGB.blue(color).toByte())
-            data.put(index + 3, -1)
+            brighten(index, ARGB.red(color) * strength)
+            brighten(index + 1, ARGB.green(color) * strength)
+            brighten(index + 2, ARGB.blue(color) * strength)
+            brighten(index + 3, flicker * 255)
             isEmpty = false
+        }
+
+        // the brightest light counts, so that a floor full of them isn't many times as bright as a single one
+        private fun brighten(index: Int, value: Float) {
+            data.put(index, max(data.get(index).toInt() and 0xFF, value.roundToInt()).toByte())
         }
 
         fun upload(tile: Tile) = tile.page.write(data, tile)

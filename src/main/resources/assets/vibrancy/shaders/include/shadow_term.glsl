@@ -4,8 +4,11 @@
 #include <vibrancy:shadow_map.glsl>
 
 uniform sampler2D u_EntityShadowTex;
+uniform sampler2D u_EntityTintTex;
+uniform sampler2D u_EntityTintDepthTex;
 
 const int FLAG_ENTITIES = 1;
+const int FLAG_ENTITY_TINT = 4;
 
 struct ShadowMapSample {
     vec2 texel;
@@ -41,5 +44,16 @@ vec3 blockLightShadow(vec3 lightToFrag, vec3 normal, float radius, int flags) {
         return vec3(0.0);
     }
 
-    return terrainShadow(lightToFrag, normal, radius, flags);
+    vec3 light = terrainShadow(lightToFrag, normal, radius, flags);
+
+    if ((flags & FLAG_ENTITY_TINT) != 0) {
+        ShadowMapSample location = locateInShadowMap(lightToFrag);
+
+        if (isBehind(u_EntityTintDepthTex, location, radius)) {
+            vec4 tint = fetchLinear(u_EntityTintTex, location.texel, location.minTexel, location.maxTexel);
+            light *= mix(tint.rgb, vec3(1.0), tint.a);
+        }
+    }
+
+    return light;
 }

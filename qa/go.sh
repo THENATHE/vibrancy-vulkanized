@@ -6,4 +6,7 @@ export JAVA_HOME="${JAVA_HOME:-$HOME/.gradle/jdks/microsoft-25-amd64-linux.2}"
 ./gradlew --no-daemon -q build clientqaJar
 label="$1"
 shift
-../scripts/client_slot.sh --light -- python3 -I qa/run_client.py "$label" "$@"
+# worktrees are one folder further down
+slot=../scripts/client_slot.sh
+[ -x "$slot" ] || slot=../../scripts/client_slot.sh
+"$slot" --light -- python3 -I qa/run_client.py "$label" "$@"

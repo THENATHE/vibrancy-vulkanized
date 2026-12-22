@@ -135,10 +135,11 @@ interface BlockLightType {
                 val color = colorCodec.decode(JsonOps.INSTANCE, json.remove("color") ?: throw NullPointerException("Block light $id does not specify a color")).getOrThrow(::IllegalStateException).first
                 val brightness = json.remove("brightness")?.let { brightnessCodec.decode(JsonOps.INSTANCE, it).getOrThrow(::IllegalStateException).first } ?: StateFunction(1f)
                 val enabled = json.remove("enabled")?.let { booleanCodec.decode(JsonOps.INSTANCE, it).getOrThrow(::IllegalStateException).first } ?: StateFunction(true)
+                val flicker = json.remove("flicker")?.let { brightnessCodec.decode(JsonOps.INSTANCE, it).getOrThrow(::IllegalStateException).first } ?: StateFunction(0f)
 
                 for (state in block.value().stateDefinition.possibleStates) {
                     if (enabled(state)) {
-                        loading[state] = Info(ARGB.multiply(color(state), ARGB.gray(brightness(state))))
+                        loading[state] = Info(ARGB.multiply(color(state), ARGB.gray(brightness(state))), flicker(state))
                     }
                 }
             }
@@ -146,7 +147,10 @@ interface BlockLightType {
 
         data class Info(
             @JvmField
-            val color: Int
+            val color: Int,
+            /** How much the brightness changes over time, as a fraction of it. */
+            @JvmField
+            val flicker: Float
         )
     }
 }

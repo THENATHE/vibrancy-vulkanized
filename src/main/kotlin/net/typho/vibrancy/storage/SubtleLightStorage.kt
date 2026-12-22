@@ -105,10 +105,12 @@ object SubtleLightStorage {
         visible.forEach { it.prepareDraws() }
     }
 
-    fun render(pass: RenderPass, frame: LightFrame) {
-        rendered = 0
+    fun render(pass: RenderPass, frame: LightFrame, translucent: Boolean) {
+        if (!translucent) {
+            rendered = 0
+        }
 
-        if (visible.isEmpty() || !LightPipelines.use(pass, LightPipelines.subtleLight())) {
+        if (visible.isEmpty() || !LightPipelines.use(pass, LightPipelines.subtleLight(translucent))) {
             return
         }
 
@@ -124,7 +126,7 @@ object SubtleLightStorage {
                 pass.setUniform("u_LightTex", tile.page.view, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR))
             }
 
-            if (section.render(pass, frame)) {
+            if (section.render(pass, frame, translucent) && !translucent) {
                 rendered++
             }
         }

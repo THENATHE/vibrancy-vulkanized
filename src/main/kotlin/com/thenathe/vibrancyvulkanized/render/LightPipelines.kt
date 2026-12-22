@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.VertexFormat
 import com.mojang.logging.LogUtils
+import com.mojang.renderpearl.api.GpuFormat
 import com.mojang.renderpearl.api.commands.RenderPass
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout
 import com.mojang.renderpearl.api.pipeline.BlendFactor
@@ -13,8 +14,11 @@ import com.mojang.renderpearl.api.pipeline.CompareOp
 import com.mojang.renderpearl.api.pipeline.DepthStencilState
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology
 import com.mojang.renderpearl.api.pipeline.UniformType
+import net.caffeinemc.mods.sodium.client.SodiumClientMod
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkMeshFormats
+import net.minecraft.client.renderer.BindGroupLayouts
 import net.typho.vibrancy.Vibrancy
+import java.util.Optional
 
 /** All pipelines, created when first used. */
 object LightPipelines {
@@ -25,9 +29,15 @@ object LightPipelines {
     private val lightTexture: BindGroupLayout = BindGroupLayout.builder().withUniform("u_LightTex", UniformType.COMBINED_IMAGE_SAMPLER).build()
     private val sodiumGlobals: BindGroupLayout = BindGroupLayout.builder().withUniform("u_Globals", UniformType.UNIFORM_BUFFER).build()
 
+    private val sectionTimes: BindGroupLayout = BindGroupLayout.builder().withUniform("u_SectionTimeInfo", UniformType.TEXEL_BUFFER, GpuFormat.R32_SINT).build()
+
     // drawn on top of geometry that is already there, the bias makes up for rounding differences
     private val lightDepth = DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f)
     private val additive = ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE))
+
+    // Brightens what is there without going past white. Sky light covers most of the screen, and pale blocks in the sun would
+    // lose their texture otherwise.
+    private val screen = ColorTargetState(BlendFunction(BlendFactor.ONE_MINUS_DST_COLOR, BlendFactor.ONE))
 
     private data class Key(val name: String, val variant: String, val format: VertexFormat)
 
@@ -56,12 +66,46 @@ object LightPipelines {
             builder.apply(configure).build()
         }
 
+    /** What all lights need to match the surface that is already drawn. */
+    private fun RenderPipeline.Builder.onSurface(translucent: Boolean) {
+        withBindGroupLayout(sodiumGlobals)
+        withDepthStencilState(lightDepth)
+
+        if (translucent) {
+            withShaderDefine("TRANSLUCENT")
+        }
+
+        if (hasSphericalFog) {
+            withShaderDefine("USE_SPHERICAL_FOG")
+        }
+    }
+
+    private fun RenderPipeline.Builder.onTerrain(translucent: Boolean) {
+        withBindGroupLayout(sectionTimes)
+
+        if (translucent) {
+            withBindGroupLayout(BindGroupLayouts.WATER_MASK_SAMPLER)
+        }
+    }
+
+    // changes with one of Sodium's settings
+    private val hasSphericalFog: Boolean
+        get() = SodiumClientMod.options().performance.useSphericalRenderFog
+
+    private fun surfaceVariant(name: String, translucent: Boolean) =
+        name + (if (translucent) "_translucent" else "") + (if (hasSphericalFog) "_spherical_fog" else "")
+
     /** Pass null for [format] to get the terrain version. */
-    fun blockLight(shadows: LightShadowProvider, format: VertexFormat? = null) =
-        getOrCreate("raytraced_light/render", shadows.shaderDefine, format ?: terrainFormat) {
+    fun blockLight(shadows: LightShadowProvider, format: VertexFormat? = null, translucent: Boolean = false) =
+        getOrCreate("raytraced_light/render", surfaceVariant(shadows.shaderDefine, translucent), format ?: terrainFormat) {
+            onSurface(translucent)
+
+            if (format == null) {
+                onTerrain(translucent)
+            }
+
             withShaderDefine(shadows.shaderDefine)
             withBindGroupLayout(materialTexture)
-            withBindGroupLayout(sodiumGlobals)
             withBindGroupLayout(EntityShadowMaps.bindGroupLayout)
             withBindGroupLayout(shadows.bindGroupLayout)
 
@@ -71,9 +115,8 @@ object LightPipelines {
 
             // the game draws many entity models without culling
             withCull(format == null)
-            withDepthStencilState(lightDepth)
             withColorTargetState(additive)
-            withPushConstantSize((if (shadows.hasShadowData) 4 else 3) * PushConstants.VEC4)
+            withPushConstantSize((if (shadows.hasShadowData) 5 else 4) * PushConstants.VEC4)
         }
 
     fun blockLightShadowMap(writeColor: Boolean, format: VertexFormat? = null) =
@@ -88,24 +131,29 @@ object LightPipelines {
             withPushConstantSize(2 * PushConstants.VEC4)
         }
 
-    fun subtleLight() =
-        getOrCreate("subtle_light/render", "default", terrainFormat) {
+    fun subtleLight(translucent: Boolean = false) =
+        getOrCreate("subtle_light/render", surfaceVariant("default", translucent), terrainFormat) {
+            onSurface(translucent)
+            onTerrain(translucent)
             withBindGroupLayout(lightTexture)
-            withBindGroupLayout(sodiumGlobals)
             withCull(true)
-            withDepthStencilState(lightDepth)
             withColorTargetState(additive)
-            withPushConstantSize(2 * PushConstants.VEC4)
+            withPushConstantSize(3 * PushConstants.VEC4)
         }
 
-    fun skyLight(shadows: SkyShadowProvider) =
-        getOrCreate("sky_light/render", shadows.shaderDefine, terrainFormat) {
+    /** Pass null for [format] to get the terrain version. */
+    fun skyLight(shadows: SkyShadowProvider, format: VertexFormat? = null, translucent: Boolean = false) =
+        getOrCreate("sky_light/render", surfaceVariant(shadows.shaderDefine, translucent), format ?: terrainFormat) {
+            onSurface(translucent)
+
+            if (format == null) {
+                onTerrain(translucent)
+            }
+
             withShaderDefine(shadows.shaderDefine)
-            withBindGroupLayout(sodiumGlobals)
             withBindGroupLayout(shadows.bindGroupLayout)
-            withCull(true)
-            withDepthStencilState(lightDepth)
-            withColorTargetState(additive)
+            withCull(format == null)
+            withColorTargetState(screen)
             withPushConstantSize(PushConstants.MAT4 + 3 * PushConstants.VEC4)
         }
 
@@ -121,6 +169,21 @@ object LightPipelines {
             withCull(false) // incomplete chunks at edge of render distance
             withDepthStencilState(DepthStencilState.DEFAULT)
             withPushConstantSize(PushConstants.MAT4 + PushConstants.VEC4)
+        }
+
+    /** Writes only depth, for lights on translucent surfaces that the game keeps out of the depth buffer. */
+    fun surfaceDepth(format: VertexFormat? = null) =
+        getOrCreate("surface_depth/render", surfaceVariant("default", true), format ?: terrainFormat) {
+            onSurface(true)
+
+            if (format == null) {
+                withBindGroupLayout(BindGroupLayouts.WATER_MASK_SAMPLER)
+            }
+
+            withCull(format == null)
+            withDepthStencilState(DepthStencilState.DEFAULT)
+            withColorTargetState(ColorTargetState(Optional.empty(), ColorTargetState.WRITE_NONE))
+            withPushConstantSize(PushConstants.VEC4)
         }
 
     /** Returns false if the driver rejected the pipeline, in which case whatever needed it is left out. */

@@ -5,12 +5,14 @@
 #include <vibrancy:block_light.glsl>
 #include <vibrancy:pixel_alignment.glsl>
 #include <vibrancy:light_fog.glsl>
+#include <vibrancy:water_mask.glsl>
 #include <vibrancy:shadow_term.glsl>
 
 layout(location = 0) in vec3 v_Position; // relative to the light
 layout(location = 1) in vec3 v_ViewPosition; // relative to the camera
 layout(location = 2) in vec2 v_TexCoord;
 layout(location = 3) in vec4 v_Color;
+layout(location = 4) in float v_Fade;
 
 uniform sampler2D u_BlockTex;
 uniform sampler2D u_MaterialTex;
@@ -29,13 +31,23 @@ void main() {
 
     vec3 normal = faceNormal(positionDx, positionDy, v_ViewPosition);
     float diffuse = dot(normal, normalize(-v_Position));
+    float visibility = lightFogFade(v_ViewPosition) * v_Fade;
+    vec3 litNormal = normal;
+
+#ifdef TRANSLUCENT
+    // seen from the other side, light shines through
+    if (diffuse < 0.0) {
+        diffuse = -diffuse;
+        litNormal = -normal;
+    }
+#endif
 
     // one texel of slack, alignPixel can move the position by that much
-    if (diffuse <= 0.0 || dot(v_Position, v_Position) > (lightRadius + 0.1) * (lightRadius + 0.1)) {
+    if (diffuse <= 0.0 || visibility <= 0.0 || isInWaterMask() || dot(v_Position, v_Position) > (lightRadius + 0.1) * (lightRadius + 0.1)) {
         return;
     }
 
-    vec3 position = v_Position + normal * 1e-3; // TODO
+    vec3 position = v_Position + litNormal * 1e-3; // TODO
     vec3 alignedPosition = alignPixel(vec2(textureSize(u_BlockTex, 0)), v_TexCoord, position, texCoordDx, texCoordDy, positionDx, positionDy);
     float distanceToLight = length(alignedPosition);
 
@@ -44,13 +56,13 @@ void main() {
     }
 
     vec4 color = textureGrad(u_BlockTex, v_TexCoord, texCoordDx, texCoordDy) * v_Color;
-    vec3 light = blockLightShadow(alignedPosition, normal, lightRadius, int(u_LightPosition.w));
+    vec3 light = blockLightShadow(alignedPosition, litNormal, lightRadius, int(u_LightPosition.w));
 
     vec3 cameraToFrag = v_ViewPosition + (alignedPosition - position);
     vec3 reflected = normalize(reflect(cameraToFrag, normal)) * distanceToLight;
     float specularDistance = distance(-alignedPosition, reflected);
-    float specular = 0.5 + 2.0 * exp(-specularDistance) * textureGrad(u_MaterialTex, v_TexCoord, texCoordDx, texCoordDy).r * u_LightColor.w;
+    float specular = 0.5 + 2.0 * exp(-specularDistance * u_Surface.z) * textureGrad(u_MaterialTex, v_TexCoord, texCoordDx, texCoordDy).r * u_LightColor.w;
 
     light *= (1.0 - distanceToLight / lightRadius) * diffuse * specular * u_LightColor.rgb;
-    fragColor = vec4(color.rgb * light * color.a * lightFogFade(v_ViewPosition), 0.0);
+    fragColor = vec4(color.rgb * light * color.a * visibility, 0.0);
 }

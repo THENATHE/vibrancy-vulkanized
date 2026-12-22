@@ -19,6 +19,11 @@ void main() {
     }
 
 #ifdef WRITE_COLOR
+#ifdef TERRAIN
     fragColor = color;
+#else
+    // textures of the transmission atlas have the light that gets through as it is in alpha, those of entities the opposite
+    fragColor = vec4(color.rgb, 1.0 - color.a);
+#endif
 #endif
 }

@@ -9,6 +9,7 @@ import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
 import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe
+import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
@@ -38,7 +39,8 @@ open class SubtleLightSection(
     var updateDirty = true
 
     private var section: RenderSection? = null
-    private var draws: DrawList? = null
+    private var solidDraws: DrawList? = null
+    private var translucentDraws: DrawList? = null
     private var drawsVersion = 0
     private var drawsSection: RenderSection? = null
 
@@ -52,8 +54,10 @@ open class SubtleLightSection(
 
     override fun close() {
         count--
-        draws?.close()
-        draws = null
+        solidDraws?.close()
+        translucentDraws?.close()
+        solidDraws = null
+        translucentDraws = null
         tile?.let { SubtleLightAtlas.free(it) }
         tile = null
     }
@@ -84,9 +88,16 @@ open class SubtleLightSection(
             return
         }
 
-        draws?.close()
+        solidDraws?.close()
+        translucentDraws?.close()
+        solidDraws = collectDraws(section, Vibrancy.solidPasses)
+        translucentDraws = collectDraws(section, Vibrancy.translucentPasses)
+        drawsSection = section
+        drawsVersion = version
+    }
 
-        for (pass in Vibrancy.solidPasses) {
+    private fun collectDraws(section: RenderSection, passes: List<TerrainRenderPass>): DrawList? {
+        for (pass in passes) {
             val storage = section.region.getStorage(pass) ?: continue
             val pMeshData = storage.getDataPointer(section.sectionIndex)
             val mask = SectionRenderDataUnsafe.getSliceMask(pMeshData)
@@ -96,9 +107,7 @@ open class SubtleLightSection(
             }
         }
 
-        draws = DrawList.Builder.build()
-        drawsSection = section
-        drawsVersion = version
+        return DrawList.Builder.build()
     }
 
     fun update() {
@@ -121,10 +130,11 @@ open class SubtleLightSection(
 
             val blocks = chunk.getSection(yIndex)
 
-            // the part of the neighbour that is in this section's grid, which starts one block before the section
+            // The part of the neighbour that shines into this section's grid. The grid starts one block before the section, and
+            // lights reach one block further than their own.
             fun range(offset: Int) = when (offset) {
-                -1 -> 15..15
-                1 -> 0..0
+                -1 -> 14..15
+                1 -> 0..1
                 else -> 0..15
             }
 
@@ -136,7 +146,7 @@ open class SubtleLightSection(
                 for (z in range(offsetZ)) {
                     for (x in range(offsetX)) {
                         val info = registry[blocks.getBlockState(x, y, z)] ?: continue
-                        grid.set(x + offsetX * 16 + 1, y + offsetY * 16 + 1, z + offsetZ * 16 + 1, info.color)
+                        grid.add(x + offsetX * 16 + 1, y + offsetY * 16 + 1, z + offsetZ * 16 + 1, info.color, info.flicker)
                     }
                 }
             }
@@ -154,9 +164,9 @@ open class SubtleLightSection(
         numUpdates++
     }
 
-    fun render(pass: RenderPass, frame: LightFrame): Boolean {
+    fun render(pass: RenderPass, frame: LightFrame, translucent: Boolean): Boolean {
         val tile = tile ?: return false
-        val draws = draws ?: return false
+        val draws = (if (translucent) translucentDraws else solidDraws) ?: return false
         val region = drawsSection?.region ?: return false
         val resources = region.resources ?: return false
 
@@ -167,7 +177,14 @@ open class SubtleLightSection(
                 (region.originZ - frame.camera.intZ).toFloat(),
                 VibrancySettings.subtleLightBrightness
             )
-            .vec4(tile.x.toFloat(), tile.y.toFloat(), 0f, 0f)
+            .vec4(tile.x.toFloat(), tile.y.toFloat(), frame.ageOf(region), region.id.toFloat())
+            .vec4(
+                // only for a pattern, so it doesn't matter where it starts over
+                Math.floorMod(region.originX, 1024).toFloat(),
+                Math.floorMod(region.originZ, 1024).toFloat(),
+                (frame.gameTime % 24000L + frame.partialTick) / 20f,
+                VibrancySettings.flickerStrength
+            )
             .push(pass)
         pass.setVertexBuffer(0, resources.geometryBuffer.slice())
         draws.draw(pass)

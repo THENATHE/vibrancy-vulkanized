@@ -16,6 +16,7 @@ import net.minecraft.network.chat.Component
 object VibrancyOptions {
     val all: List<Setting<*>> = listOf(
         BooleanSetting("general.modEnabled", GENERAL, VibrancySettings::enabled),
+        BooleanSetting("general.translucentLight", GENERAL, VibrancySettings::translucentLightEnabled),
         FactorSetting("general.flickerStrength", GENERAL, VibrancySettings::flickerStrength, 0f..2f),
 
         ChoiceSetting.ofEnum("appearance.vanillaLight", GENERAL, VibrancySettings::vanillaLight),
@@ -29,7 +30,9 @@ object VibrancyOptions {
         IntSetting("blockLights.raytraced.animatedUpdatesPerFrame", BLOCK_LIGHTS, VibrancySettings::animatedShadowMapUpdatesPerFrame, 0..32, lowEndDefault = 2),
         BooleanSetting("blockLights.subtle.enabled", BLOCK_LIGHTS, VibrancySettings::subtleLightsEnabled),
         FactorSetting("blockLights.subtle.brightness", BLOCK_LIGHTS, VibrancySettings::subtleLightBrightness, 0.1f..2f),
+        BooleanSetting("specularReflections.enabled", BLOCK_LIGHTS, VibrancySettings::specularEnabled),
         FactorSetting("specularReflections.strength", BLOCK_LIGHTS, VibrancySettings::specularStrength, 0f..2f),
+        FactorSetting("specularReflections.exponent", BLOCK_LIGHTS, VibrancySettings::specularExponent, 0.25f..4f, 0.25f),
 
         BooleanSetting("skyLights.enabled", SKY_LIGHTS, VibrancySettings::skyLightEnabled),
         FactorSetting("skyLights.brightness", SKY_LIGHTS, VibrancySettings::skyLightBrightness, 0.1f..2f),
@@ -43,10 +46,12 @@ object VibrancyOptions {
             lowEndDefault = 2048
         ),
         BooleanSetting("skyLights.translucentEnabled", SKY_LIGHTS, VibrancySettings::skyLightTranslucentEnabled),
+        BooleanSetting("skyLights.onEntities", SKY_LIGHTS, VibrancySettings::skyLightOnEntities),
         IntSetting("skyLights.entityShadowDistance", SKY_LIGHTS, VibrancySettings::skyLightEntityShadowDistance, 8..192, 8, IntSetting.BLOCKS, lowEndDefault = 32),
 
         BooleanSetting("entityShadows.enabled", ENTITY_SHADOWS, VibrancySettings::entityShadowsEnabled),
         BooleanSetting("entityShadows.blockEntityShadows", ENTITY_SHADOWS, VibrancySettings::blockEntityShadowsEnabled, lowEndDefault = false),
+        BooleanSetting("entityShadows.hideVanillaShadows", ENTITY_SHADOWS, VibrancySettings::hideVanillaEntityShadows),
         IntSetting("entityShadows.distance", ENTITY_SHADOWS, VibrancySettings::entityShadowDistance, 8..128, 8, IntSetting.BLOCKS, lowEndDefault = 24),
         IntSetting("entityShadows.maxLights", ENTITY_SHADOWS, VibrancySettings::maxEntityShadowLights, 1..100, lowEndDefault = 8),
 
