@@ -68,6 +68,8 @@ class SettingsList(minecraft: Minecraft, width: Int, private val draft: Settings
 
     private inner class SettingRow<T : Any>(private val setting: Setting<T>) : Row() {
         private val unavailableReason = setting.unavailableReason()
+        private val tooltip: Tooltip?
+            get() = (unavailableTooltip() ?: setting.tooltip)?.let { Tooltip.create(it) }
         private var control = createControl()
         private val reset = Button.builder(Component.translatable("controls.reset")) {
             draft.reset(setting)
@@ -89,16 +91,27 @@ class SettingsList(minecraft: Minecraft, width: Int, private val draft: Settings
             }
 
             widget.active = unavailableReason == null
-            widget.setTooltip((unavailableReason ?: setting.tooltip)?.let { Tooltip.create(it) })
+            widget.setTooltip(tooltip)
             return widget
         }
+
+        /** A switch doesn't show its value then, as "ON" would look as if it were in use. */
+        private fun unavailableTooltip(): Component? =
+            if (unavailableReason != null && setting is BooleanSetting) {
+                unavailableReason.copy().append("\n\n").append(Component.translatable("config.vibrancy.unavailable.kept", setting.describe(draft[setting])))
+            } else {
+                unavailableReason
+            }
+
+        private fun <V : Any> describe(setting: Setting<V>, value: V): Component =
+            if (unavailableReason != null && setting is BooleanSetting) Component.translatable("config.vibrancy.unavailable") else setting.describe(value)
 
         private fun <V : Any> choiceButton(setting: ChoiceSetting<V>) = cycleButton(setting, setting.values)
 
         private fun <V : Any> cycleButton(setting: Setting<V>, values: List<V>): AbstractWidget =
-            CycleButton.builder(setting::describe, draft[setting])
+            CycleButton.builder({ describe(setting, it) }, draft[setting])
                 .withValues(values)
-                .withTooltip { (unavailableReason ?: setting.tooltip)?.let { Tooltip.create(it) } }
+                .withTooltip { tooltip }
                 .create(0, 0, CONTROL_WIDTH, CONTROL_HEIGHT, setting.label) { _, value ->
                     draft[setting] = value
                     updateReset()
