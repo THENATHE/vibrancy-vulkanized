@@ -3,13 +3,18 @@
   "id": "vibrancy_vulkanized",
   "version": "${version}",
   "name": "Vibrancy: Vulkanized",
-  "description": "Coloured, shadow-casting block lights and sky light on OpenGL and Vulkan. A fork of Vibrancy, the original project by The Typhothanian: https://github.com/TheTypholorian/vibrancy",
+  "description": "Coloured block lights and sky light with real shadows, on OpenGL and Vulkan. A fork of Vibrancy, which is by The Typhothanian. This fork is independent, please report its problems to the fork only.",
   "authors": [
     "THENATHE"
   ],
   "contributors": [
     "The Typhothanian (original author of Vibrancy)"
   ],
+  "contact": {
+    "homepage": "https://github.com/THENATHE/vibrancy-vulkanized",
+    "sources": "https://github.com/THENATHE/vibrancy-vulkanized",
+    "issues": "https://github.com/THENATHE/vibrancy-vulkanized/issues"
+  },
   "license": "MIT",
   "icon": "icon.png",
   "environment": "client",
