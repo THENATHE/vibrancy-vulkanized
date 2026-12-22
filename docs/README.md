@@ -1,0 +1,25 @@
+# Documentation
+
+Start with the row that matches what you need.
+
+| Document | Contents |
+|---|---|
+| [CHANGES-FROM-UPSTREAM.md](CHANGES-FROM-UPSTREAM.md) | What the fork added, changed, adopted and removed. The rules for recording changes. |
+| [FOR-UPSTREAM.md](FOR-UPSTREAM.md) | For the original author, or anyone who wants to reuse part of the fork. |
+| [SYNCING-WITH-UPSTREAM.md](SYNCING-WITH-UPSTREAM.md) | Repository layout, and how to bring in newer upstream work. |
+| [UPSTREAM-COMPARISON.md](UPSTREAM-COMPARISON.md) | How v6 and 4.3.8 differ, subsystem by subsystem. |
+| [ADOPTION-PLAN.md](ADOPTION-PLAN.md) | Faults found in v6, features to bring from 4.3.8, and open decisions. |
+| [OPTIMIZATION-OPPORTUNITIES.md](OPTIMIZATION-OPPORTUNITIES.md) | Where v6 does unnecessary work and what to do instead. |
+| `changes/` | One detailed record per area of work, listed in CHANGES-FROM-UPSTREAM. |
+| `RT-DESIGN.md` | Hardware ray tracing design. Written by that work and may not exist yet. |
+
+The comparison, the plan and the optimization list describe upstream v6 at commit `b71936c5`. They are a record of the starting point and are not updated as the fork changes. Work done from them is recorded in `changes/`.
+
+## Terms used throughout
+
+- **Upstream**: the original Vibrancy repository.
+- **v6**: upstream's unfinished rewrite, at `b71936c5`. The fork is based on it.
+- **4.3.8 release** and **4.3.8 tip**: the published version, and the later end of the same branch. They differ in important ways; see the comparison.
+- **Raytraced light**: a block light with shadows. In v6 the name is historical, since the shadows come from shadow maps. "Hardware ray tracing" always means the graphics card's ray tracing units.
+- **Subtle light**: a cheap block light without shadows.
+- **Section** and **region**: a 16 x 16 x 16 block cube, and Sodium's group of 8 x 4 x 8 sections sharing buffers.

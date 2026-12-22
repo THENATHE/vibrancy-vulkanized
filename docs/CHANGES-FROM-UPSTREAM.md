@@ -1,0 +1,80 @@
+# Changes from upstream
+
+The master record of how this fork differs from Vibrancy. The base is upstream's `v6` branch at `b71936c5fd33a47614bc8880c8add54c60e418d6` (tag `upstream-v6-base-2026-12-21`).
+
+Details live in one file per area under `docs/changes/`. This page lists the areas and sets the rules.
+
+## Areas
+
+| Area | Record | State |
+|---|---|---|
+| Port to Minecraft 26.4 and to the game's backend-neutral graphics layer | `changes/port-26.4.md` | In progress |
+| Hardware ray tracing | `changes/hardware-ray-tracing.md` | Prototype in progress |
+| Documentation | This folder, plus `README.md` and `CREDITS.md` in the repository root | First version written |
+
+A listed record may not exist yet if its work has not been merged. Add a row here when a new area starts.
+
+## Decisions that apply everywhere
+
+| | Upstream v6 | Fork |
+|---|---|---|
+| Name | Vibrancy | Vibrancy: Vulkanized |
+| Mod id | `vibrancy` | `vibrancy_vulkanized`, provides `vibrancy` |
+| Asset namespace | `vibrancy` | Unchanged |
+| Upstream's code | `net.typho.vibrancy` | Same package, so files still line up |
+| New subsystems | | `com.thenathe.vibrancyvulkanized` |
+| Licence | MIT | MIT, both copyright notices kept |
+
+These are the agreed rules. The area records say when each was put into the code.
+
+## Rules for recording changes
+
+1. A change is recorded in the same commit, or the same merge, that makes it.
+2. Every entry names the upstream file it touches. If code or an idea came from upstream, it also names the commit.
+3. For 4.3.8, give the commit, not only the version. The release (`b8ea42a3`) and the tag (`2429b5dc`) are different code.
+4. "Adopted" means taken from upstream. Say whether it was copied, adapted or rewritten from the idea.
+5. Fixes to v6 refer to the fault number in [ADOPTION-PLAN.md](ADOPTION-PLAN.md) where there is one.
+6. Record what was measured and how. If an effect was not measured, say so.
+7. Empty sections stay, with "None", so a reader knows they were considered.
+
+## Template
+
+Copy this into `docs/changes/<area>.md`.
+
+```markdown
+# <Area>
+
+One paragraph: what this area covers and why it was done.
+
+- Upstream base: <commit>
+- Fork commits: <first>..<last>
+- State: in progress | complete
+
+## Added
+
+New behaviour or code that upstream does not have.
+
+- **<Name>**: what it does. Files: `<path>`.
+
+## Changed
+
+Upstream code that now works differently.
+
+- **<Name>**: before, after and why. Upstream: `<path>` at `<commit>`. Fault: <number, if any>.
+
+## Adopted from 4.3.8
+
+- **<Name>**: copied | adapted | rewritten. Upstream: `<path>` at `<commit>`. Differences: <...>.
+
+## Removed or deferred
+
+- **<Name>**: why, and what would bring it back.
+
+## Optimizations
+
+- **<Name>**: what is cheaper now. Measured: <setup and numbers, or "not measured">. Effect on the picture: <...>.
+
+## Known risks
+
+- <What may break, on which hardware or versions, and how to notice.>
+```
