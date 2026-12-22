@@ -843,7 +843,7 @@ public final class AmbientQa implements FabricClientGameTest {
         }
     }
 
-    private static int largestDifference(byte[] first, byte[] second) throws IOException {
+    static int largestDifference(byte[] first, byte[] second) throws IOException {
         var a = ImageIO.read(new ByteArrayInputStream(first));
         var b = ImageIO.read(new ByteArrayInputStream(second));
         int largest = 0;

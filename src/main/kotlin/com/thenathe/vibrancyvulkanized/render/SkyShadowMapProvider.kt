@@ -33,6 +33,9 @@ class SkyShadowMapProvider : SkyShadowProvider {
         /** The map's centre moves in steps of this many blocks. */
         private const val CENTER_STEP = 2
 
+        /** At least how often changes to terrain show while the game's time stands still. */
+        private const val REDRAW_NANOSECONDS = 50_000_000L
+
         private val translucentPasses = listOf(DefaultTerrainRenderPasses.TRANSLUCENT)
     }
 
@@ -59,6 +62,7 @@ class SkyShadowMapProvider : SkyShadowProvider {
     private var centerY = 0
     private var centerZ = 0
     private var drawnTick = Long.MIN_VALUE
+    private var drawnNanoseconds = 0L
 
     var updates = 0
         private set
@@ -90,14 +94,17 @@ class SkyShadowMapProvider : SkyShadowProvider {
         val newZ = Math.floorDiv(frame.camera.intZ, CENTER_STEP) * CENTER_STEP
         val moved = newX != centerX || newY != centerY || newZ != centerZ || skyMatrix != drawnMatrix
         val resized = resize()
+        val now = System.nanoTime()
+        val isDue = drawnTick != frame.gameTime || now - drawnNanoseconds > REDRAW_NANOSECONDS
 
         // chunks loading in change terrain almost every frame, once per tick is enough for those
-        if (moved || resized || (drawnTick != frame.gameTime && hasTerrainChanged())) {
+        if (moved || resized || (isDue && hasTerrainChanged())) {
             centerX = newX
             centerY = newY
             centerZ = newZ
             drawnMatrix.set(skyMatrix)
             drawnTick = frame.gameTime
+            drawnNanoseconds = now
             drawTerrain()
             updates++
         }

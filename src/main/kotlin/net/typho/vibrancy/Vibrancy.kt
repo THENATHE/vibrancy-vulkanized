@@ -9,13 +9,16 @@ import com.mojang.renderpearl.api.textures.FilterMode
 import com.mojang.renderpearl.api.textures.GpuTextureView
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.ambient.AmbientLight
+import com.thenathe.vibrancyvulkanized.ambient.AmbientTerrain
 import com.thenathe.vibrancyvulkanized.ambient.EntityIllumination
 import com.thenathe.vibrancyvulkanized.config.VibrancyConfig
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.EntityMaterials
+import com.thenathe.vibrancyvulkanized.render.EntityShadowMaps
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.QuadIndices
+import com.thenathe.vibrancyvulkanized.render.SpriteScaling
 import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
 import com.thenathe.vibrancyvulkanized.render.TranslucentDepth
 import com.thenathe.vibrancyvulkanized.rt.RayTracing
@@ -31,10 +34,12 @@ import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
+import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntry
@@ -51,6 +56,7 @@ import net.minecraft.core.Registry
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.packs.PackType
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener
 import net.minecraft.world.phys.Vec3
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
@@ -121,14 +127,28 @@ object Vibrancy : ClientModInitializer {
     }
 
     @JvmStatic
-    fun SpriteContents.copyWithName(name: Identifier): SpriteContents {
+    fun SpriteContents.copyWithName(name: Identifier) =
+        copyWithImage(name, FrameSize(width(), height()), (this as SpriteContentsAccessor).`vibrancy$originalImage`())
+
+    /**
+     * An overlay goes where the main sprite is, so it has to be as large. Overlays are drawn for the game's own textures, and
+     * resource packs can have larger ones. Closes the old contents if it returns new ones.
+     */
+    @JvmStatic
+    fun SpriteContents.scaledTo(width: Int, height: Int): SpriteContents {
+        if (width() == width && height() == height) {
+            return this
+        }
+
+        val image = (this as SpriteContentsAccessor).`vibrancy$originalImage`()
+        val scaled = SpriteScaling.scale(image, width(), height(), width, height)
+        return copyWithImage(name(), FrameSize(width, height), scaled).also { close() }
+    }
+
+    private fun SpriteContents.copyWithImage(name: Identifier, size: FrameSize, image: NativeImage): SpriteContents {
         this as SpriteContentsAccessor
 
-        return SpriteContents(
-            name,
-            FrameSize(width(), height()),
-            `vibrancy$originalImage`()
-        ).also {
+        return SpriteContents(name, size, image).also {
             it as SpriteContentsExt
 
             `vibrancy$animatedTexture`()?.let { animation ->
@@ -226,14 +246,24 @@ object Vibrancy : ClientModInitializer {
         }
     }
 
+    /** Lets go of all that is worked out from the level again once it is needed. Does nothing if it already has. */
+    private fun stop() {
+        AmbientLight.stop()
+        BlockLightRenderer.stop()
+        EntityShadowMaps.close()
+        EntityGeometry.stop()
+        SubtleLightStorage.stop()
+        SkyLight.stop()
+        SurfaceShading.close()
+    }
+
     /** Everything that needs render passes of its own. */
     private fun prepare(state: LevelRenderState) {
         frame = null
         val sectionManager = sectionManager
 
         if (!VibrancySettings.enabled || sectionManager == null) {
-            AmbientLight.stop()
-            SurfaceShading.close()
+            stop()
             return
         }
 
@@ -353,9 +383,17 @@ object Vibrancy : ClientModInitializer {
                 endFrame()
             }
 
-            VibrancyDebugInfo.selectedLight = null
             sectionsChangedLastFrame = sectionsChangedThisFrame
             sectionsChangedThisFrame = 0
+        }
+
+        ClientTickEvents.END_CLIENT_TICK.register {
+            VibrancyDebugInfo.handleInput()
+
+            // no frames are prepared in the menu, and the level that was left can't be freed as long as something holds it
+            if (it.level == null) {
+                stop()
+            }
         }
 
         ClientLifecycleEvents.CLIENT_STOPPING.register {
@@ -379,5 +417,10 @@ object Vibrancy : ClientModInitializer {
         resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader)
         resources.registerReloadListener(id("entity_materials"), EntityMaterials)
         resources.registerReloadListener(id("surfaces"), SurfaceFiles)
+        resources.registerReloadListener(id("retry_shaders"), ResourceManagerReloadListener {
+            AmbientTerrain.retry()
+            SurfaceShading.retry()
+        })
+        resources.addListenerOrdering(ResourceReloaderKeys.Client.SHADERS, id("retry_shaders"))
     }
 }

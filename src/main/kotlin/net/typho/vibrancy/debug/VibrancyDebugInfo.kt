@@ -32,8 +32,6 @@ import java.text.NumberFormat
 object VibrancyDebugInfo : DebugScreenEntry {
     @JvmField
     val numberFormat = NumberFormat.getInstance()
-    @JvmField
-    var selectedLight: RaytracedLight? = null
 
     private val group = DebugGroup.Builder.titled("Vibrancy").build()
 
@@ -91,6 +89,21 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
     private fun average(values: List<Int>) = numberFormat.format(if (values.isEmpty()) 0.0 else values.average())
 
+    /** The one the player looks at. */
+    private fun selectedLight() = Minecraft.getInstance().hitResult?.let {
+        if (it is BlockHitResult && it.type == HitResult.Type.BLOCK) Vibrancy.getBlockLightAt(it.blockPos) else null
+    }
+
+    /** Called every tick, so that presses without a selected light aren't kept for the next one. */
+    fun handleInput() {
+        while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
+            selectedLight()?.let {
+                it.collectDirty = true
+                BlockLightRenderer.invalidate(it)
+            }
+        }
+    }
+
     @JvmStatic
     fun displayExtra(graphics: GuiGraphicsExtractor) {
         fun line(text: Component) = ClientTooltipComponent.create(text.visualOrderText)
@@ -100,13 +113,11 @@ object VibrancyDebugInfo : DebugScreenEntry {
         val hitResult = Minecraft.getInstance().hitResult
 
         if (hitResult?.type == HitResult.Type.BLOCK) {
-            hitResult as BlockHitResult
-            val light = Vibrancy.getBlockLightAt(hitResult.blockPos)
+            val light = selectedLight()
 
             if (light != null) {
                 val shadows = BlockLightRenderer.shadowMaps
                 val translucent = shadows.getTranslucentMap(light)
-                selectedLight = light
                 graphics.tooltip(
                     Minecraft.getInstance().font,
                     buildList {
@@ -136,12 +147,6 @@ object VibrancyDebugInfo : DebugScreenEntry {
                     null,
                     0
                 )
-
-                // TODO this buffers input
-                while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
-                    light.collectDirty = true
-                    BlockLightRenderer.invalidate(light)
-                }
             }
         } else if (SkyLight.isRendered) {
             val lookAngle = Minecraft.getInstance().cameraEntity?.lookAngle?.toVector3f()

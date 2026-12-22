@@ -85,6 +85,9 @@ object BlockLightRenderer {
     fun prepare(frame: LightFrame) {
         if (VibrancySettings.raytracedLightsEnabled) {
             Vibrancy.allBlockLightStorages().forEach { lights.addAll(it.raytracedLights.values) }
+        } else {
+            shadowMaps.close()
+            EntityShadowMaps.close()
         }
 
         lights.forEach { it.updateDistance(frame.camera) }
@@ -294,11 +297,18 @@ object BlockLightRenderer {
         EntityShadowMaps.release(light)
     }
 
-    /** When the game exits. */
-    fun close() {
+    /** Frees everything that is kept for lights, until the next [prepare]. */
+    fun stop() {
         RayTracing.close()
         shadows = shadowMaps
+        drawn.clear()
         shadowMaps.close()
+        shadowMaps.catchUp()
+    }
+
+    /** When the game exits. */
+    fun close() {
+        stop()
         EntityShadowMaps.close()
         noMaterialMap.close()
         ShadowMap.empty.close()

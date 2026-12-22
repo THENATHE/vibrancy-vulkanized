@@ -13,7 +13,9 @@ uniform sampler2D u_TranslucentDepthTex;
 const int FLAG_DYNAMIC = 1;
 const int FLAG_TRANSLUCENT = 2;
 const int FLAG_DYNAMIC_TINT = 4;
-const float SKY_SHADOW_OFFSET = 1e-3; // TODO
+// Keeps surfaces from shadowing themselves. Depth goes through the fisheye as well, so this is a thirtieth of a block next to
+// the camera and grows with distance like the map's pixels do, to about 0.7 blocks at 64 blocks.
+const float SKY_SHADOW_OFFSET = 1e-3;
 
 vec4 sampleSkyMap(sampler2D map, vec2 coords) {
     ivec2 size = textureSize(map, 0);

@@ -49,8 +49,9 @@ class AmbientWorker(sectionsY: IntRange) : AutoCloseable {
 
     /** What [task] captures must not change any more. */
     fun submit(task: (AmbientSolver) -> Unit) {
-        isIdle = false
         tasks.add(task)
+        // after adding it, or the worker could look at the empty queue in between and say that it is done
+        isIdle = false
         wake.release()
     }
 

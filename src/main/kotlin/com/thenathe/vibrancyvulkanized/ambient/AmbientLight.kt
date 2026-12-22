@@ -202,12 +202,13 @@ object AmbientLight {
             options = new
 
             // the texture of a part that was off is new and has nothing in it
-            if (old != null && (smooth != old.smooth || bounce != old.bounce)) {
-                sections.values.forEach { section ->
-                    freeTile(section)
-                    if (!smooth) section.levels = null
-                    if (!bounce) section.bounce = null
-                }
+            val isPartNew = old != null && ((smooth && !old.smooth) || (bounce && !old.bounce))
+
+            sections.values.forEach { section ->
+                // only a new part makes the worker send light again, without one the tiles have to stay
+                if (isPartNew) freeTile(section)
+                if (!smooth) section.levels = null
+                if (!bounce) section.bounce = null
             }
 
             worker.submit { it.setOptions(new) }

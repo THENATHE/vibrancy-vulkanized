@@ -69,6 +69,11 @@ object AmbientTerrain {
         return compiled
     }
 
+    /** Resource packs can replace Sodium's shaders, so what didn't work with the last ones may do now. */
+    fun retry() {
+        isBroken = false
+    }
+
     private fun giveUp(reason: String) {
         if (!isBroken) {
             isBroken = true

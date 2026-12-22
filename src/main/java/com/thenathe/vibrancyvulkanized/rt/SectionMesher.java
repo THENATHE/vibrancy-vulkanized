@@ -82,8 +82,9 @@ final class SectionMesher {
             SectionMesh mesh = SectionMesh.decode(results.renderedLayers, region, origin, surfaceCollector.into(surfaces));
             mesh.surfaces = surfaceCollector.complete(region, origin, surfaces);
             return mesh;
-        } catch (RuntimeException exception) {
-            LOGGER.warn("Section {} casts no ray traced shadows, it could not be meshed", SectionPos.of(section), exception);
+        } catch (Throwable problem) {
+            // errors as well, the terrain would wait forever for a section without a result
+            LOGGER.warn("Section {} casts no ray traced shadows, it could not be meshed", SectionPos.of(section), problem);
             return SectionMesh.empty();
         } finally {
             if (results != null) {

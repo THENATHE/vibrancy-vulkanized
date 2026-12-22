@@ -410,5 +410,10 @@ object EntityGeometry {
         }
     }
 
+    /** Lets go of the textures that batches were made for. Everything else is only kept for a frame. */
+    fun stop() {
+        batchesByKey.clear()
+    }
+
     fun close() = vertices.close()
 }

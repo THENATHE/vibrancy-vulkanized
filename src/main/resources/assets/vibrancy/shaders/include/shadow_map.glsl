@@ -56,9 +56,10 @@ vec4 fetchLinear(sampler2D map, vec2 texel, ivec2 minTexel, ivec2 maxTexel) {
     return fetchLinear(map, texel, minTexel, maxTexel, ivec2(0));
 }
 
-// Takes [-1, 1], returns [-1, 1]
+// Takes [-1, 1], returns [-1, 1]. Gives the camera's surroundings most of the map: at a size of 4096 a block has 128 pixels
+// next to the camera, 15 at a distance of 32 blocks and half a one at the edge.
 vec3 skyLightFisheye(vec3 pos) {
-    float power = 15.0; // TODO
+    float power = 15.0;
     vec3 apos = abs(pos);
-    return sign(pos) * (((1 + power) * apos) / (1 + power * apos));
+    return sign(pos) * (((1.0 + power) * apos) / (1.0 + power * apos));
 }
