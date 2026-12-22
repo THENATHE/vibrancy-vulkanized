@@ -54,7 +54,7 @@ class PackingTest {
     fun `an instance has its place, index, mask, flags and structure`() {
         MemoryStack.stackPush().use { stack ->
             val instance = MemoryUtil.memAddress(stack.malloc(64))
-            AccelerationStructures.writeInstance(instance, 0x00ABCDEF, 0x123456789ABCDEF0, BlockPos(16, -32, 48))
+            AccelerationStructures.writeInstance(instance, 0x00ABCDEF, 0x123456789ABCDEF0, BlockPos(16, -32, 48), AccelerationStructures.MASK_TERRAIN)
 
             assertEquals(SectionMesh.SCALE, MemoryUtil.memGetFloat(instance))
             assertEquals(0f, MemoryUtil.memGetFloat(instance + 4))

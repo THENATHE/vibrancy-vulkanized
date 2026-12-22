@@ -48,7 +48,7 @@ vec3 lampLight(Lamp lamp, SurfaceFrame frame) {
         float strength = (1.0 - distanceToLamp / lamp.radius) * dot(toLamp, frame.normal) / max(distanceToLamp, 1e-3);
 
         if (strength > 0.0) {
-            light += lightAlongRay(u_Scene.xy, u_Scene.zw, point, toLamp / distanceToLamp, distanceToLamp) * strength;
+            light += lightAlongRay(u_Scene.xy, u_Scene.zw, MASK_TERRAIN, point, toLamp / distanceToLamp, distanceToLamp) * strength;
         }
     }
 
@@ -68,7 +68,7 @@ vec3 sunLight(SurfaceFrame frame, float sky) {
         // points of a grid that is turned a little, so that no two are in the same row
         vec2 place = (vec2(i, (i * 7) % SUN_RAYS) + 0.5) / float(SUN_RAYS);
         vec3 point = frame.corner + frame.u * place.x + frame.v * place.y + frame.normal * RAY_OFFSET;
-        light += lightAlongRay(u_Scene.xy, u_Scene.zw, point, u_SunDirection.xyz, SUN_RAY_LENGTH);
+        light += lightAlongRay(u_Scene.xy, u_Scene.zw, MASK_TERRAIN, point, u_SunDirection.xyz, SUN_RAY_LENGTH);
     }
 
     return light * u_SunColor.rgb * (strength / float(SUN_RAYS));

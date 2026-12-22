@@ -3,6 +3,7 @@ package com.thenathe.vibrancyvulkanized.qa;
 import com.google.gson.GsonBuilder;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.thenathe.vibrancyvulkanized.GlobalIllumination;
 import com.thenathe.vibrancyvulkanized.VibrancySettings;
 import com.thenathe.vibrancyvulkanized.config.screen.VibrancyConfigScreen;
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer;
@@ -702,7 +703,20 @@ public final class RayTracingQa implements FabricClientGameTest {
         context.waitTicks(5);
 
         if (VibrancySettings.hardwareRayTracing) {
-            context.waitFor(client -> RayTracing.isSettled(), 600);
+            for (int i = 0; i < 60 && !context.computeOnClient(client -> RayTracing.isSettled()); i++) {
+                context.waitTicks(5);
+
+                if (i % 20 == 19) {
+                    checks.put("state after waiting " + (i + 1) * 5 + " ticks, " + checks.size(), describe());
+                }
+            }
+
+            context.runOnClient(client -> {
+                // bounced light follows the lava in the Nether, which flows on for minutes
+                if (!RayTracing.isSettled() && VibrancySettings.globalIllumination != GlobalIllumination.RAY_TRACED) {
+                    throw new AssertionError("ray tracing never settled: " + RayTracing.describe());
+                }
+            });
             context.waitTicks(3);
             // lights change between shadow maps and rays over half a second
             context.waitFor(client -> BlockLightRenderer.INSTANCE.getVisible().stream()

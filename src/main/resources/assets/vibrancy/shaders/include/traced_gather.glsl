@@ -74,6 +74,11 @@ bool gather(vec3 origin, vec3 direction, inout vec3 light) {
     rayQueryInitializeEXT(query, accelerationStructureEXT(u_Scene.xy), gl_RayFlagsNoneEXT, MASK_TERRAIN, origin, 0.0, direction, RAY_LENGTH);
 
     while (rayQueryProceedEXT(query)) {
+        // only fronts have light
+        if (!rayQueryGetIntersectionFrontFaceEXT(query, false)) {
+            continue;
+        }
+
         TracedSection section = sections.at[rayQueryGetIntersectionInstanceCustomIndexEXT(query, false)];
         uint primitive = uint(rayQueryGetIntersectionPrimitiveIndexEXT(query, false));
         TracedQuad quad = TracedQuads(section.quads).at[primitive >> 1];
@@ -82,7 +87,7 @@ bool gather(vec3 origin, vec3 direction, inout vec3 light) {
         if (quad.tintAndKind >> 24 == KIND_CUTOUT) {
             vec3 point = origin + direction * rayQueryGetIntersectionTEXT(query, false);
 
-            // light goes past plants, whose own isn't known
+            // light goes past shapes whose own isn't known
             if (texel.a >= CUTOUT_ALPHA && pageAt(point, direction, section.surfaces) >= 0) {
                 rayQueryConfirmIntersectionEXT(query);
             }

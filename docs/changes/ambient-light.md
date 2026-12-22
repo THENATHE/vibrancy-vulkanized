@@ -1,6 +1,6 @@
 # Smooth vanilla light per pixel, and global illumination
 
-This record covers the second version of the "Smooth" choice for the game's own light, which replaces the one in `render-features.md`, and the new Global Illumination setting. Both read the same light volume. The code is the same on OpenGL and Vulkan and needs no ray tracing.
+This record covers the second version of the "Smooth" choice for the game's own light, which replaces the one in `render-features.md`, and the new Global Illumination setting. Both read the same light volume. The code is the same on OpenGL and Vulkan. Only the "Ray Traced" choice needs ray tracing.
 
 - Fork base: `745034cb`
 - Kotlin files without a folder are in `src/main/kotlin/com/thenathe/vibrancyvulkanized/ambient/`, mixins in `src/main/java/com/thenathe/vibrancyvulkanized/ambient/mixin/`, shaders in `src/main/resources/assets/vibrancy/shaders/include/`.
@@ -15,7 +15,7 @@ This record covers the second version of the "Smooth" choice for the game's own 
 | Global illumination | `BounceLight.kt`, `ambient_light.glsl` | See below |
 | Terrain that reads the volume | `AmbientTerrain.kt`, `SodiumShaderPatch.kt`, `ambient_vertex.glsl`, `ambient_volume.glsl` | Sodium's own terrain shaders with four lines added or replaced while the game loads them |
 | The same light on entities, block entities and particles | `AmbientSampler.kt` and three mixins | Reads the results on the processor and changes the light coordinates handed to the game's shaders |
-| Test scenes | `AmbientQa.java`: `ambient`, `ambient-default`, `ambient-bench`, `ambient-terrain` | |
+| Test scenes | `AmbientQa.java`: `ambient`, `ambient-default`, `ambient-bench`, `ambient-terrain`, and for Ray Traced `ambient-traced`, `ambient-traced-entities`, `ambient-traced-bench`, `ambient-traced-terrain` | |
 
 ### Settings
 
@@ -25,7 +25,7 @@ This record covers the second version of the "Smooth" choice for the game's own 
 | `globalIlluminationStrength` | `globalIllumination.strength` | Float | `1` | 0.25 to 2 |
 | `vanillaLight` (existing) | `appearance.vanillaLight` | `VanillaLightMode` | `UNCHANGED` | |
 
-All of them apply at once. Terrain is not built again.
+All of them apply at once, except that "Ray Traced" can need a restart, see below. Terrain is not built again.
 
 ### Smooth vanilla light
 
@@ -63,29 +63,63 @@ For every surface, the solver works out how much light it gets from the mod's li
 
 ## Ray Traced
 
-Choosing it does the same as "On". The setting's description says so, along with the reason if the device can't trace rays, and the log has one line about it. It is not built because it needs changes to the ray tracing code, which was being reworked at the same time.
+"Ray Traced" replaces the light volume on blocks near the camera with light traced from their real surfaces. It needs Vulkan and a graphics card with ray queries. Everywhere else it is the same as "On".
 
-### Design
+### What it gives over "On"
 
-Keep the volume as the source of light and use rays for what it can't do, which is detail smaller than a block:
+| | On | Ray Traced |
+|---|---|---|
+| Detail | One value per block | 5 x 5 values on every block face, also on slabs, stairs and carpets |
+| What stops light | Blocks that fill a whole side | The real geometry, as well as the texture of cutout blocks and the colour of glass |
+| Direction | One value for all sides of the air in front of a wall | Every face gathers from what it faces. A white wall between a red and a blue one is tinted from both sides |
+| How far light gets | 13 blocks | 16 blocks, so more of it reaches the back of a room |
+| Entities | Brighter, without colour | Lit from six sides in the colour of what is around them, up to 32 blocks away |
 
-1. `AmbientTerrain` gets a third variant of Sodium's fragment shader with `GL_EXT_ray_query` and `GL_EXT_buffer_reference`. Sodium's fragment shader is `#version 460` already, which these need.
-2. Each pixel traces 2 to 4 short rays (4 to 8 blocks) in directions fixed to the texel of the block texture, so that there is no noise that moves with the camera.
-3. Where a ray hits something, the volume is read half a block in front of the hit. Where it doesn't, it is read at the end of the ray. The average replaces the value read at the surface.
-4. The share of rays that hit something nearby gives contact shadows.
-5. Beyond about 32 blocks the shader falls back to the plain volume, blended over the last 8.
+The difference is largest indoors with a small opening, on pale walls near coloured ones, and on entities. **In a cave of a single kind of stone it is hard to see**, and there "On" is the better deal.
 
-### What it needs from the ray tracing code
+### How it works
 
-| File | Change |
+The light is kept on the surfaces, not worked out per pixel, so nothing depends on the camera or on earlier frames.
+
+1. Every face that lies along a block's sides, up to 4 sections from the camera to the sides and 2 up and down, gets a page of 5 x 5 texels in a 2048 x 2048 texture. There is room for 167,281 faces.
+2. For each face, rays to the mod's lamps and to the sun or moon tell how brightly it is lit. That times the average colour of its texture, with the biome's tint, is the light it gives off.
+3. Two passes send that light on from face to face.
+4. Each texel sends 192 rays of 16 blocks in 12 rounds and averages what it hits. The first round is shown at once, the rest when all are done.
+5. A filter along the flat surface evens out what is left of the pattern of rays.
+6. Sodium's terrain shader reads the page of its pixel's face. No rays are sent while drawing.
+
+After that nothing is traced until a block, a lamp or the sun changes.
+
+- **Always the same result.** Each step waits for the same step of the sections around it, so the order in which sections are finished makes no difference and there are no seams. Directions depend only on the place in the world. Standing still gives identical pictures.
+- **A sealed room stays dark.** Rays end at walls, and texels under the foot of a wall are left out.
+- **Plants don't stop bounced light.** They are in structures of their own that these rays leave out. Before that, a ray across a meadow met dozens of blades of grass and took ten times as long.
+- **What still uses the volume:** plants, water, glass, particles and block entities, faces further than 64 blocks (blended from 48), and faces whose light isn't ready yet. That is why "Ray Traced" also runs the background thread of "On".
+- **Entities** gather light with 64 rays on each of 6 sides per frame, and follow it within about a tenth of a second. It is added in a pass over the models collected for entity shadows. With entity shadows off they are lit like with "On".
+
+Files: `rt/TracedSurfaces.kt` (which faces, in which order), `rt/SurfaceTracer.kt` (draws), `rt/RayPace.kt` and `rt/RayTimer.kt` (budget), `rt/SectionSurfaces.java` (faces of a section), `ambient/TracedIllumination.kt`, `ambient/EntityIllumination.kt`, and the shaders in `traced_surfaces/` and `entity_illumination/`. How it shares the ray tracing code with the shadows is in [RT-DESIGN.md](../RT-DESIGN.md#global-illumination).
+
+### Budget
+
+The time the graphics card takes per ray is measured, and sets how many are sent in the next frame: 12 % of the frame and at most 2 ms. While a change to a block waits to be shown it is 25 % and at most 4 ms, and while only the sun has moved on 7 % and at most 1.2 ms. Slower cards take longer to finish, not longer per frame. At least 20,000 rays are sent, which is the only part that doesn't adapt. A new step of the sun waits until everything is done for the last one, so that slow cards get to the end as well.
+
+### Cost
+
+COST
+
+### Starting and falling back
+
+- The Vulkan device needs its ray tracing features from the start. They are asked for if ray traced shadows **or** this choice are saved in the config file. Chosen in a game that was started without either, it looks like "On" until a restart, and the setting says so.
+- With OpenGL, without the extensions, or with `-Dvibrancy.rt.disable=true` the choice reads "Ray Traced (Unavailable)", with the reason in its description, and one line in the log each time it is chosen. The picture is exactly that of "On". The saved setting isn't changed.
+- After an error while tracing, "On" takes over in the same frame. Choosing something else and then "Ray Traced" again tries once more.
+
+### Alternatives that were rejected
+
+| Alternative | Why not |
 |---|---|
-| `rt/RayTracing.kt` | A read-only accessor, such as `terrainScene(): TerrainScene?`, with the address of the scene, its origin and which sections are ready. Null while ray tracing is off or has failed |
-| `rt/TracedTerrain.kt`, `rt/SectionSelection.kt` | Sections around the camera have to be chosen as well. Now only those near block lights are in the structure, so most rays would find nothing and let light through walls |
-| `rt/RayTracing.kt`, `provider()` | It has to start for global illumination even if ray traced shadows are off |
-| `ambient/AmbientAtlas.kt` | Address and origin as another 32 bytes of the uniform buffer. Sodium uses the push constants |
-| `ambient/TracedIllumination.kt` | Return the real reason, and choose the variant |
-
-Until a section is in the structure, its pixels have to use the plain volume.
+| A few rays per pixel in the terrain shader, as first planned | Too few rays to be free of noise without mixing frames, which flickers or trails. The same rays again in every frame |
+| Rays from a grid of points in the air | Same detail as "On", and light leaks through thin walls |
+| Mixing results over many frames | Lags behind, and shows as crawling noise after every change |
+| Tracing entities per pixel | They move, so nothing could be kept |
 
 ## Changed
 
@@ -105,8 +139,7 @@ Nothing from 4.3.8. The brightness of the mod's lights on a surface follows the 
 | What | State |
 |---|---|
 | `render/VanillaLight.kt`, `render/SmoothedLight.kt`, `ext/LightDataCacheExt.java` and the four `mixin/light/` mixins | Removed, replaced by the volume |
-| Ray traced global illumination | Designed, see above |
-| Colour of bounced light on entities | They only get brighter. The game's light coordinates have no colour |
+| Colour of bounced light on entities | With "On" they only get brighter, as the game's light coordinates have no colour. "Ray Traced" has it for entities, not for block entities and particles |
 | Light of End flashes in global illumination | Left out, they are over before the light could be worked out |
 | Terrain further than 112 blocks | Looks as it does with both off. Both effects fade out over the last 16 blocks |
 
@@ -153,5 +186,9 @@ At 1920x1080 all differences are smaller than those between two rounds of the sa
 - There is room for 500 sections. Where more are in range, the furthest that weren't on screen lately do without, and get a place when the camera comes closer.
 - After a teleport the background thread needs some seconds for everything in range. What is on screen comes first and fades in.
 - Rooms with several lamps come out slightly brighter with Smooth, open ground slightly darker. The balance was made for the middle.
-- The colour of a surface is the one it has on maps, moved towards grey. Biome colours of grass and leaves are not taken into account.
+- The colour of a surface is the one it has on maps, moved towards grey. Biome colours of grass and leaves are not taken into account. Ray Traced uses the real texture and tint.
 - Slabs and stairs only block light and rays on sides they fill completely, like in the game's light engine.
+- Ray Traced was only run on one card, a Radeon RX 9070 XT with RADV.
+- With Ray Traced, light from the sun moves on in small steps as the sun does. Half of the first new result is mixed with the old one to soften them.
+- Areas with more than 167,281 faces in range leave the furthest sections to the volume.
+- A place that was left and visited again can differ by up to 3 of 255 from before, because its neighbours arrive in another order. Nothing changes while it is in view.

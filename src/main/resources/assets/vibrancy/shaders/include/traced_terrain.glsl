@@ -18,6 +18,7 @@ layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Tra
 const uint KIND_CUTOUT = 1u;
 // same as in AccelerationStructures
 const uint MASK_TERRAIN = 1u;
+const uint MASK_PLANTS = 4u;
 
 // same as Sodium's materials, which the shadow maps go by
 const float CUTOUT_ALPHA = 0.5;
@@ -40,11 +41,11 @@ vec4 sampleTracedQuad(TracedQuad quad, uint primitive, vec2 barycentrics) {
 
 // What is left of the light on a straight way from a surface to a light. Like in a shadow map, only faces turned towards the
 // light count, which the ray meets from behind. That halves the work on closed shapes and keeps a lamp from shading itself.
-vec3 lightAlongRay(uvec2 scene, uvec2 sections, vec3 origin, vec3 direction, float rayLength) {
+vec3 lightAlongRay(uvec2 scene, uvec2 sections, uint mask, vec3 origin, vec3 direction, float rayLength) {
     vec3 transmitted = vec3(1.0);
     rayQueryEXT query;
     rayQueryInitializeEXT(query, accelerationStructureEXT(scene), gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullFrontFacingTrianglesEXT,
-        MASK_TERRAIN, origin, 0.0, direction, rayLength);
+        mask, origin, 0.0, direction, rayLength);
 
     // opaque quads end the ray without coming through here
     while (rayQueryProceedEXT(query)) {

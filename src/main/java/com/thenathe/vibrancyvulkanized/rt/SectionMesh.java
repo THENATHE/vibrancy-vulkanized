@@ -2,6 +2,7 @@ package com.thenathe.vibrancyvulkanized.rt;
 
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.SectionBufferBuilder;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -39,6 +40,8 @@ final class SectionMesh {
     final int otherQuads;
     /** Null if nobody asked for them. */
     @Nullable SectionSurfaces surfaces;
+    /** Quads that bounced light goes past, null if they are with the others. */
+    @Nullable SectionMesh plants;
     private long positions;
     private long shading;
 
@@ -68,25 +71,48 @@ final class SectionMesh {
         MemoryUtil.nmemFree(shading);
         positions = 0;
         shading = 0;
+        if (plants != null) {
+            plants.free();
+        }
     }
 
-    /** {@code blocks} and the section's {@code origin} are where the quads were made from. Adds what it finds to {@code surfaces}. */
+    /**
+     * {@code blocks} and the section's {@code origin} are where the quads were made from. Adds what it finds to {@code surfaces},
+     * and then has {@link #plants} apart, as rays across a meadow would meet dozens of them.
+     */
     static SectionMesh decode(Map<ChunkSectionLayer, MeshData> layers, BlockGetter blocks, BlockPos origin,
             @Nullable SurfaceReader surfaces) {
         OpaqueQuads opaque = new OpaqueQuads();
         read(layers.get(ChunkSectionLayer.SOLID), ChunkSectionLayer.SOLID, blocks, origin, surfaces, (quad, corners, uvs, tint) -> opaque.add(corners));
         List<float[]> joined = opaque.join();
 
-        int cutout = quadCount(layers.get(ChunkSectionLayer.CUTOUT));
+        MeshData cutoutData = layers.get(ChunkSectionLayer.CUTOUT);
+        int cutout = quadCount(cutoutData);
         int translucent = quadCount(layers.get(ChunkSectionLayer.TRANSLUCENT));
+        BitSet plants = new BitSet();
+        if (surfaces != null) {
+            read(cutoutData, ChunkSectionLayer.CUTOUT, blocks, origin, null, (quad, corners, uvs, tint) -> plants.set(quad, !SectionSurfaces.canBeSurface(corners)));
+            cutout -= plants.cardinality();
+        }
         SectionMesh mesh = new SectionMesh(joined.size(), cutout + translucent);
+        if (!plants.isEmpty()) {
+            mesh.plants = new SectionMesh(0, plants.cardinality());
+        }
         for (int quad = 0; quad < joined.size(); quad++) {
             mesh.writePosition(quad, joined.get(quad));
         }
-        read(layers.get(ChunkSectionLayer.CUTOUT), ChunkSectionLayer.CUTOUT, blocks, origin, surfaces,
-                (quad, corners, uvs, tint) -> mesh.writeOther(quad, corners, uvs, tint, KIND_CUTOUT));
+        int[] plantsWritten = {0};
+        read(cutoutData, ChunkSectionLayer.CUTOUT, blocks, origin, surfaces,
+                (quad, corners, uvs, tint) -> {
+                    if (plants.get(quad)) {
+                        mesh.plants.writeOther(plantsWritten[0]++, corners, uvs, tint, KIND_CUTOUT);
+                    } else {
+                        mesh.writeOther(quad - plantsWritten[0], corners, uvs, tint, KIND_CUTOUT);
+                    }
+                });
+        int firstTranslucent = cutout;
         read(layers.get(ChunkSectionLayer.TRANSLUCENT), ChunkSectionLayer.TRANSLUCENT, blocks, origin, null,
-                (quad, corners, uvs, tint) -> mesh.writeOther(cutout + quad, corners, uvs, tint, KIND_TRANSLUCENT));
+                (quad, corners, uvs, tint) -> mesh.writeOther(firstTranslucent + quad, corners, uvs, tint, KIND_TRANSLUCENT));
         return mesh;
     }
 

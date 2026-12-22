@@ -62,10 +62,14 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
         /** While light changes slowly, the first new result is mixed with the old one. */
         private const val FADE_WEIGHT = 0.5f
         /** The sun has to turn by less than this, and change its colour by less than that part, for it to be slow. */
-        private const val SLOW_SUN_COSINE = 0.98f
+        private const val SLOW_SUN_COSINE = 0.94f
         private const val SLOW_SUN_CHANGE = 0.25f
 
         private const val FADE_IN_SECONDS = 0.3f
+        /** Changes that follow each other this quickly are one, such as those of a door or an explosion. */
+        private const val BURST_NANOSECONDS = 200_000_000L
+        /** Blocks from the camera up to which a change has to show at once. */
+        private const val URGENT_DISTANCE = 24.0
         private const val MAX_LAMPS = 64
         /** How far away, in blocks, something can still shade a section from the sun. */
         private const val SUN_REACH = 72
@@ -113,14 +117,23 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
         var isSkyDue = false
         /** Where the last change was that this section has to follow, for the order of work. */
         var change: BoundingBox? = null
+        /** When it last had a result and had to start over. */
+        var restartTime = 0L
 
         val isDone: Boolean
             get() = stage == DONE
+
+        val hasResult: Boolean
+            get() = stage > GATHER
     }
+
+    /** Changes of blocks in a section that the light doesn't follow yet. */
+    private class Change(val blocks: BoundingBox, val haveLampsChanged: Boolean)
 
     private val sections = Long2ObjectOpenHashMap<Section>()
     private val freePages = IntArrayList(IntArray(SurfaceTracer.PAGES) { SurfaceTracer.PAGES - 1 - it })
     private val fresh = ArrayList<Pair<Section, Int>>()
+    private val changes = Long2ObjectOpenHashMap<Change>()
     private var sources: LightSources? = null
 
     private val table = memory.deviceLocal(TABLE_BYTES.toLong(), DeviceMemory.STORAGE or DeviceCopies.TARGET)
@@ -152,7 +165,7 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
         if (section.buffer != null && old.looksLike(data)) {
             // the terrain itself may have changed all the same, such as a torch that shades something
             section.isSkyDue = true
-            changes?.let { invalidate(section.pos, it, false) }
+            changes?.let { addChange(key, it, false) }
             return
         }
 
@@ -164,16 +177,22 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
         section.buffer?.release()
         section.buffer = memory.deviceLocal(data.bytes(), DeviceMemory.STORAGE or DeviceCopies.TARGET)
         upload(commands, section)
-        restart(section, LIGHT, changes, false)
         isTableDirty = true
-        changes?.let { invalidate(section.pos, it, old.lamps != data.lamps) }
+
+        if (changes != null && section.isShown) {
+            section.next = 0
+            addChange(key, changes, old.lamps != data.lamps)
+        } else {
+            restart(section, LIGHT, changes, false)
+            changes?.let { addChange(key, it, old.lamps != data.lamps) }
+        }
     }
 
     /** The section has nothing in it that light could fall on. */
     fun clear(key: Long, changes: BoundingBox?) {
         val hadLamps = sections[key]?.data?.lamps?.isNotEmpty() == true
         remove(key)
-        changes?.let { invalidate(SectionPos.of(key), it, hadLamps) }
+        changes?.let { addChange(key, it, hadLamps) }
     }
 
     fun remove(key: Long) {
@@ -242,7 +261,12 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
     /** Goes back to [stage], or further if it wasn't there yet. */
     private fun restart(section: Section, stage: Int, change: BoundingBox?, isFading: Boolean) {
         // a slow change doesn't soften one that has to show at once and hasn't yet
-        section.isFading = isFading && section.isShown && (section.isFading || section.stage > GATHER)
+        section.isFading = isFading && section.isShown && (section.isFading || section.hasResult)
+
+        if (section.hasResult) {
+            section.restartTime = System.nanoTime()
+        }
+
         section.stage = min(section.stage, stage)
         section.next = 0
         section.isAtBorder = false
@@ -257,6 +281,33 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
             sections.values
                 .filter { it.stage > BOUNCE && relit.any { other -> distance(it.pos, other.pos) <= 1 } }
                 .forEach { restart(it, BOUNCE, change, isFading) }
+        }
+    }
+
+    private fun addChange(key: Long, blocks: BoundingBox, haveLampsChanged: Boolean) {
+        val earlier = changes[key]
+        changes[key] = Change(
+            if (earlier == null) blocks else BoundingBox.encapsulating(earlier.blocks, blocks),
+            haveLampsChanged || earlier?.haveLampsChanged == true
+        )
+    }
+
+    /**
+     * Lets the light follow changes. Where it is still busy with the last ones they wait for its first result, or flowing
+     * lava would have it start over and over without ever getting anywhere.
+     */
+    private fun followChanges() {
+        if (changes.isEmpty()) {
+            return
+        }
+
+        val now = System.nanoTime()
+        val busy = sections.values.filter { it.isReady && !it.hasResult && now - it.restartTime > BURST_NANOSECONDS }
+        val next = changes.keys.filter { key -> busy.none { distance(it.pos, SectionPos.of(key)) <= 2 } }
+
+        for (key in next) {
+            val change = changes.remove(key)
+            invalidate(SectionPos.of(key), change.blocks, change.haveLampsChanged)
         }
     }
 
@@ -376,12 +427,18 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
     /** Hands out the work of this frame. [isVisible] tells which sections were on screen lately. */
     fun schedule(terrain: TracedTerrain, camera: BlockPos, sources: LightSources, isVisible: (Long) -> Boolean, tracer: SurfaceTracer) {
         follow(sources)
+        followChanges()
 
         val cameraSection = SectionPos.of(camera)
         updateReadiness(terrain, cameraSection)
         var rays = scheduleFresh(tracer)
         val waiting = sections.values.filter { it.isReady && !it.isDone }.toMutableList()
-        val budget = tracer.pace.rays(frameSeconds, waiting.any { it.change != null })
+        val effort = when {
+            waiting.any { section -> section.change?.let { distance(it, camera) <= URGENT_DISTANCE } == true } -> RayPace.Effort.URGENT
+            waiting.all { it.isFading } -> RayPace.Effort.CALM
+            else -> RayPace.Effort.NORMAL
+        }
+        val budget = tracer.pace.rays(frameSeconds, effort)
         var hasAdvanced = true
 
         // one stage after the other as long as there are rays left. The tracer draws them in that order, too
@@ -408,14 +465,22 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
 
     private fun follow(sources: LightSources) {
         val old = this.sources
-        this.sources = sources
 
         if (old == null || old == sources) {
+            this.sources = sources
             return
         }
 
         val isOnlySun = old.copy(sun = sources.sun) == sources
-        relight(sections.values.filter { !isOnlySun || it.data.hasSky }, null, isOnlySun && isSlowChange(old.sun, sources.sun))
+        val isSlow = isOnlySun && isSlowChange(old.sun, sources.sun)
+
+        // a slow graphics card would never get to the end if every step of the sun made it start over
+        if (isSlow && sections.values.any { it.isReady && !it.isDone }) {
+            return
+        }
+
+        this.sources = sources
+        relight(sections.values.filter { !isOnlySun || it.data.hasSky }, null, isSlow)
     }
 
     private fun isInRange(pos: SectionPos, camera: SectionPos, margin: Int = 0) =
@@ -474,9 +539,13 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
     }
 
     private fun distance(section: SectionPos, pos: BlockPos): Double {
-        val x = pos.x - pos.x.coerceIn(section.minBlockX(), section.maxBlockX())
-        val y = pos.y - pos.y.coerceIn(section.minBlockY(), section.maxBlockY())
-        val z = pos.z - pos.z.coerceIn(section.minBlockZ(), section.maxBlockZ())
+        return distance(BoundingBox(section.minBlockX(), section.minBlockY(), section.minBlockZ(), section.maxBlockX(), section.maxBlockY(), section.maxBlockZ()), pos)
+    }
+
+    private fun distance(blocks: BoundingBox, pos: BlockPos): Double {
+        val x = pos.x - pos.x.coerceIn(blocks.minX(), blocks.maxX())
+        val y = pos.y - pos.y.coerceIn(blocks.minY(), blocks.maxY())
+        val z = pos.z - pos.z.coerceIn(blocks.minZ(), blocks.maxZ())
         return kotlin.math.sqrt((x * x + y * y + z * z).toDouble())
     }
 
@@ -556,7 +625,7 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
     }
 
     val isSettled: Boolean
-        get() = fresh.isEmpty() && sections.values.none { it.isReady && (!it.isDone || it.isSkyDue || it.strength < 1f) }
+        get() = fresh.isEmpty() && changes.isEmpty() && sections.values.none { it.isReady && (!it.isDone || it.isSkyDue || it.strength < 1f) }
 
     fun describe() = "surfaces=${SurfaceTracer.PAGES - freePages.size}/${SurfaceTracer.PAGES} sections=${sections.values.count { it.isShown }}/${sections.size} unfinished=${sections.values.count { it.isReady && !it.isDone }} " +
         "rays=$raysLastFrame traced=${raysTraced / 1_000_000}M tables=${sections.values.sumOf { it.buffer?.size ?: 0L } / 1024} KB"

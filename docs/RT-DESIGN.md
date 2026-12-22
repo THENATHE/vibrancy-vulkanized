@@ -1,6 +1,6 @@
 # Hardware ray traced shadows: design
 
-Block lights can take their terrain shadows from the graphics card's ray tracing units instead of shadow maps. The setting is off by default, and shadow maps stay as the fallback. It has to be on when the game starts, see [Asking for the features](#asking-for-the-features). Every change made for this is listed in [changes/hardware-ray-tracing.md](changes/hardware-ray-tracing.md).
+Block lights can take their terrain shadows from the graphics card's ray tracing units instead of shadow maps. The setting is off by default, and shadow maps stay as the fallback. It has to be on when the game starts, see [Asking for the features](#asking-for-the-features). Global illumination has a "Ray Traced" choice that uses the same structures, see [Global illumination](#global-illumination). Every change made for this is listed in [changes/hardware-ray-tracing.md](changes/hardware-ray-tracing.md).
 
 - **It is still not faster than shadow maps**, but on the one card tested most of the extra cost is gone. See [Measured](#measured).
 - **What it gives:** shadow edges at the resolution of the screen, thin geometry such as grass and leaves without the gaps of a 90 degree map, no shadow bias at the foot of walls, and the colours of several panes of glass behind each other.
@@ -12,7 +12,7 @@ An earlier prototype (`rt-spike/`, not part of the mod) showed that this was pos
 
 `rt/RayQueryProvider` implements `render/LightShadowProvider`, next to `ShadowMapProvider`. The two only differ in one GLSL function, `terrainShadow`. Light selection, limits, colour, falloff, specular, flicker, fog, blending and entity shadows are the same code for both.
 
-1. **Opt-in.** If the setting is on when the game starts, the mod adds one entry to `VulkanFeatureSets.optionalFeatureSets()`: the extensions `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` and `VK_KHR_deferred_host_operations`, and the features `accelerationStructure`, `rayQuery` and `bufferDeviceAddress`. The game enables an optional set only where the device has all of it, so other devices start as usual.
+1. **Opt-in.** If either setting is on when the game starts, the mod adds one entry to `VulkanFeatureSets.optionalFeatureSets()`: the extensions `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` and `VK_KHR_deferred_host_operations`, and the features `accelerationStructure`, `rayQuery` and `bufferDeviceAddress`. The game enables an optional set only where the device has all of it, so other devices start as usual.
 2. **Sections.** The nearest lights, on screen or not, decide which 16x16x16 sections are needed (`SectionSelection`). At most 1024 sections are kept.
 3. **Meshing.** `SectionMesher` runs the game's own `SectionCompiler` for them on one background thread.
 4. **Structures.** Each section becomes a bottom-level structure with up to two geometries: opaque quads, and quads that need a texture lookup. It is compacted once its final size is known. One top-level structure places the sections, and is rebuilt only when something in it changes.
@@ -63,7 +63,7 @@ It comes last in the push constants, so the light's own part can grow. Every dev
 
 ### Asking for the features
 
-The Vulkan device is made once, when the game starts, and what it can do is fixed from then on. The features are only asked for if `rayTracing.enabled` is on in the config file at that moment, because a driver that has trouble with them would otherwise affect players who never use ray tracing. With the setting off the device is made exactly as without the mod.
+The Vulkan device is made once, when the game starts, and what it can do is fixed from then on. The features are only asked for if `rayTracing.enabled` is on or `globalIllumination.mode` is `ray_traced` in the config file at that moment, because a driver that has trouble with them would otherwise affect players who never use ray tracing. With both off the device is made exactly as without the mod.
 
 - **Order at start:** Fabric runs the mod's entrypoint, which reads the config file, before the game makes the device. `RayTracingSupport.request()` reads the setting when the game asks for its list of optional features.
 - **Turned on later:** the choice is saved, shadow maps stay, and the switch's tooltip asks for a restart. `RayTracing.needsRestart` is true. A device that could not do it anyway shows that reason instead.
@@ -115,6 +115,17 @@ When ray tracing goes away, the shadow maps of all visible lights are drawn in o
 Call all of them on the render thread, after the graphics device exists.
 
 System properties for tests: `vibrancy.rt.disable=true` leaves the Vulkan device as the game makes it, even if the setting is on. `vibrancy.rt.simulateMissing=true` asks for an extension that does not exist.
+
+## Global illumination
+
+What "Ray Traced" does with the light, and what it costs, is in [changes/ambient-light.md](changes/ambient-light.md#ray-traced). This is how it fits into the code here.
+
+- **One scene for both.** `TracedScene` owns the mesher, the structures and `TracedTerrain`, and exists while either feature wants it. Shadows can be off, then `RayQueryProvider` isn't used and lights keep their shadow maps.
+- **More sections.** The structure also holds everything up to 5 sections from the camera to the sides and 3 up and down. These don't count towards the 1024 sections for lights.
+- **Faces.** `SectionSurfaces` finds the faces of a section in the same mesh. They go into one more buffer per section, whose address is in the section's record (`TracedSection.surfaces`), so a ray that hits something finds the page with that surface's light.
+- **Plants apart.** With global illumination on, quads that no surface comes from (grass, flowers, torches) go into a second structure per section with `MASK_PLANTS`. Shadow rays look for both masks, bounced light only for `MASK_TERRAIN`.
+- **No compute shaders.** The game's API has none, so the light is worked out by drawing one small rectangle per face into textures, before the game's main pass. Addresses are push constants, as for shadows. `DeviceCopies` has the buffers written each frame.
+- **Failure.** An exception in either feature stops the scene for both.
 
 ## Entities
 
@@ -296,7 +307,7 @@ Not built:
 | Tracing on change and keeping the result | Worked out, not built. See [Keeping traced shadows](#keeping-traced-shadows) |
 | All lights of a section in one pass | Would save drawing the surface once per light, for both providers. Needs the shadow maps in one array and a list of lights per section. It is the largest cost left with many lights, and a rework of the renderer |
 | Half resolution shadows with a depth-aware upscale | Would soften texel edges. Only as an option |
-| Sky light | Still uses its shadow map. The nearest lights decide what is in the structure, and the sun needs everything around the camera |
+| Sky light | Still uses its shadow map. With ray traced global illumination everything near the camera is in the structure, but not what casts long shadows from far away |
 
 ## Differences from the prototype
 
@@ -340,4 +351,6 @@ Build with `./gradlew build clientqaJar`, then run `qa/run_client.py <label> <sc
 | `rt-budget` | The limits for ray traced lights, and changing from one side to the other |
 | `rt-plants` | Grass and flowers |
 | `rt-restart` | Turning it on in a game that was started with it off |
+| `ambient-traced` | Global illumination with rays: pictures, stability, changes, failure. Add `--setting globalIllumination.mode='"ray_traced"'`. Without it, or with OpenGL, it checks the fallback |
+| `ambient-traced-bench`, `ambient-traced-terrain` | What that costs, in built scenes and in generated land |
 | `rt-unavailable` | Fallback. With `--api opengl --gpu-display`, or `--jvm-prop vibrancy.rt.simulateMissing=true` |

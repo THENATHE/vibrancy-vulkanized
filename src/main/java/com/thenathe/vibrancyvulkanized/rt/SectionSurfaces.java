@@ -131,6 +131,31 @@ final class SectionSurfaces {
         }
     }
 
+    /** Whether a quad with these corners is flat along the axes and large enough. */
+    static boolean canBeSurface(float[] corners) {
+        int axis = flatAxis(corners);
+        return axis >= 0 && extent(corners, (axis + 1) % 3) * extent(corners, (axis + 2) % 3) >= MIN_AREA;
+    }
+
+    private static int flatAxis(float[] corners) {
+        for (int axis = 0; axis < 3; axis++) {
+            if (extent(corners, axis) < 1.0e-3F) {
+                return axis;
+            }
+        }
+        return -1;
+    }
+
+    private static float extent(float[] corners, int axis) {
+        float min = corners[axis];
+        float max = min;
+        for (int corner = 1; corner < 4; corner++) {
+            min = Math.min(min, corners[corner * 3 + axis]);
+            max = Math.max(max, corners[corner * 3 + axis]);
+        }
+        return max - min;
+    }
+
     /** Collects surfaces from the quads of a section. */
     static final class Builder {
         private final Surface[][] cells = new Surface[CELLS][];
@@ -198,25 +223,6 @@ final class SectionSurfaces {
                 }
             }
             return new SectionSurfaces(sorted, List.copyOf(lamps));
-        }
-
-        private static int flatAxis(float[] corners) {
-            for (int axis = 0; axis < 3; axis++) {
-                if (extent(corners, axis) < 1.0e-3F) {
-                    return axis;
-                }
-            }
-            return -1;
-        }
-
-        private static float extent(float[] corners, int axis) {
-            float min = corners[axis];
-            float max = min;
-            for (int corner = 1; corner < 4; corner++) {
-                min = Math.min(min, corners[corner * 3 + axis]);
-                max = Math.max(max, corners[corner * 3 + axis]);
-            }
-            return max - min;
         }
 
         /** The lower or upper end of the texture coordinates. */

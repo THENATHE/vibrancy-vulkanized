@@ -85,5 +85,5 @@ vec3 terrainShadow(vec3 lightToFrag, vec3 normal, float radius, float brightness
     // with some slack, as the map only has the distance at the middle of each texel
     float rayLength = distanceToLight - max(SHADOW_NEAR, distanceToLight * clearance * 0.97 - 0.1);
 
-    return lightAlongRay(u_ShadowData.xy, light.sections, light.position - toLight, toLight / distanceToLight, rayLength);
+    return lightAlongRay(u_ShadowData.xy, light.sections, MASK_TERRAIN | MASK_PLANTS, light.position - toLight, toLight / distanceToLight, rayLength);
 }

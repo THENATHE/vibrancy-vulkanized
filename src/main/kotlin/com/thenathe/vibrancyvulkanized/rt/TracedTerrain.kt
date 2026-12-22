@@ -55,6 +55,8 @@ internal class TracedTerrain(
         val origin: BlockPos = SectionPos.of(key).origin()
         /** Null without blocks, and before the first mesh. */
         var section: AccelerationStructures.Section? = null
+        /** Null as well if they are in [section]. */
+        var plants: AccelerationStructures.Section? = null
         /** Whether the structure shows this section, if maybe not its latest changes. */
         var isBuilt = false
         var isDirty = true
@@ -66,9 +68,13 @@ internal class TracedTerrain(
         var changes: BoundingBox? = null
         var meshedChanges: BoundingBox? = null
 
+        val structures
+            get() = listOfNotNull(section, plants)
+
         fun release() {
-            section?.release()
+            structures.forEach { it.release() }
             section = null
+            plants = null
             isBuilt = false
             isDirty = true
         }
@@ -139,7 +145,7 @@ internal class TracedTerrain(
             if (entry.isWanted != isWanted) {
                 entry.isWanted = isWanted
                 entry.lastWanted = now
-                sceneChanged = sceneChanged || entry.section != null
+                sceneChanged = sceneChanged || entry.structures.isNotEmpty()
             }
         }
 
@@ -195,7 +201,7 @@ internal class TracedTerrain(
         entries.values.removeIf { entry ->
             when {
                 !level.chunkSource.hasChunk(SectionPos.x(entry.key), SectionPos.z(entry.key)) -> {
-                    sceneChanged = sceneChanged || (entry.isWanted && entry.section != null)
+                    sceneChanged = sceneChanged || (entry.isWanted && entry.structures.isNotEmpty())
                     release(entry)
                     !entry.isWanted
                 }
@@ -252,7 +258,7 @@ internal class TracedTerrain(
             return false
         }
 
-        sceneChanged = sceneChanged || entry.section != null
+        sceneChanged = sceneChanged || entry.structures.isNotEmpty()
         surfaces?.clear(entry.key, entry.changes)
         entry.release()
         entry.isDirty = false
@@ -300,11 +306,12 @@ internal class TracedTerrain(
         }
 
         if (meshes.isNotEmpty()) {
-            val sections = structures.build(commands, meshes)
+            val sections = structures.build(commands, meshes + meshes.map { it.plants ?: SectionMesh.empty() })
 
             built.forEachIndexed { index, entry ->
-                entry.section?.release()
+                entry.structures.forEach { it.release() }
                 entry.section = sections[index]
+                entry.plants = sections[meshes.size + index]
                 entry.isBuilt = true
             }
 
@@ -318,8 +325,11 @@ internal class TracedTerrain(
         }
 
         if (sceneChanged) {
-            val placements = entries.values.filter { it.isWanted }.mapNotNull { entry ->
-                entry.section?.let { AccelerationStructures.Placement(it, entry.origin, surfaces?.address(entry.key) ?: 0L) }
+            val placements = entries.values.filter { it.isWanted }.flatMap { entry ->
+                listOfNotNull(
+                    entry.section?.let { AccelerationStructures.Placement(it, entry.origin, surfaces?.address(entry.key) ?: 0L, AccelerationStructures.MASK_TERRAIN) },
+                    entry.plants?.let { AccelerationStructures.Placement(it, entry.origin, 0L, AccelerationStructures.MASK_PLANTS) }
+                )
             }
             structures.buildScene(commands, placements, origin)
             sceneChanged = false
@@ -343,14 +353,14 @@ internal class TracedTerrain(
     val isSettled: Boolean
         get() = waiting == 0 && !sceneChanged && !structures.hasCompactionWaiting() &&
             entries.values.none { it.isWanted && it.isDirty && hasNeighbours(it.key) } &&
-            entries.values.all { it.section?.isFinalSize != false }
+            entries.values.all { entry -> entry.structures.all { it.isFinalSize } }
 
     fun describe(): String {
-        val sections = entries.values.mapNotNull { it.section }
+        val sections = entries.values.flatMap { it.structures }
         val structureBytes = sections.sumOf { it.structureBytes() }
         val builtBytes = sections.sumOf { it.builtSize }
 
-        return "lights=${lights.count(::isReady)}/${lights.size} sections=${sections.size} empty=${entries.size - sections.size} " +
+        return "lights=${lights.count(::isReady)}/${lights.size} sections=${sections.size} empty=${entries.values.count { it.structures.isEmpty() }} " +
             "quads=${sections.sumOf { it.quads }} structures=${structureBytes / 1024} KB (before compaction ${builtBytes / 1024} KB) " +
             "shading=${sections.sumOf { it.shadingBytes() } / 1024} KB meshed=${mesher.meshed()} " +
             "averageMesh=${"%.2f".format(mesher.averageMilliseconds())} ms sceneBuilds=$sceneBuilds"

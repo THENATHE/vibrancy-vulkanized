@@ -11,15 +11,15 @@ class RayPaceTest {
     fun `slow and fast cards spend the same time`() {
         for (speed in listOf(3.0, 30.0)) {
             val pace = paceOf(speed)
-            assertEquals(2.0, pace.rays(1 / 60f, false) * speed / 1e6, 0.05)
-            assertEquals(4.0, pace.rays(1 / 60f, true) * speed / 1e6, 0.2)
+            assertEquals(2.0, pace.rays(1 / 60f, RayPace.Effort.NORMAL) * speed / 1e6, 0.05)
+            assertEquals(4.0, pace.rays(1 / 60f, RayPace.Effort.URGENT) * speed / 1e6, 0.2)
         }
     }
 
     @Test
     fun `a long frame doesn't lead to a longer one`() {
         val pace = paceOf(10.0)
-        assertEquals(pace.rays(0.05f, false), pace.rays(0.5f, false))
+        assertEquals(pace.rays(0.05f, RayPace.Effort.NORMAL), pace.rays(0.5f, RayPace.Effort.NORMAL))
     }
 
     @Test
@@ -28,6 +28,6 @@ class RayPaceTest {
         val before = pace.nanosecondsPerRay
         pace.measured(1e6, 500)
         assertEquals(before, pace.nanosecondsPerRay)
-        assertTrue(paceOf(1000.0).rays(1 / 60f, false) > 0)
+        assertTrue(paceOf(1000.0).rays(1 / 60f, RayPace.Effort.NORMAL) > 0)
     }
 }

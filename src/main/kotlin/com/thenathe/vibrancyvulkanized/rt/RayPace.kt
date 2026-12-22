@@ -8,12 +8,6 @@ import kotlin.math.min
  */
 internal class RayPace {
     companion object {
-        private const val SHARE = 0.12f
-        /** For what the player has just changed, which is soon done. */
-        private const val URGENT_SHARE = 0.25f
-        private const val MAX_MILLISECONDS = 2f
-        private const val MAX_URGENT_MILLISECONDS = 4f
-
         private const val MIN_RAYS = 20_000
         private const val MAX_RAYS = 2_000_000
 
@@ -22,6 +16,14 @@ internal class RayPace {
         private const val SMOOTHING = 0.15f
         /** Below this many rays the time is mostly that of starting and ending. */
         private const val WORTH_MEASURING = 15_000
+    }
+
+    enum class Effort(val share: Float, val maxMilliseconds: Float) {
+        /** For light that changes slowly by itself, which goes on for as long as the sun moves. */
+        CALM(0.07f, 1.2f),
+        NORMAL(0.12f, 2f),
+        /** For what the player has just changed, which is soon done. */
+        URGENT(0.25f, 4f)
     }
 
     var nanosecondsPerRay = FIRST_GUESS
@@ -33,12 +35,8 @@ internal class RayPace {
         }
     }
 
-    fun rays(frameSeconds: Float, isUrgent: Boolean): Int {
-        val milliseconds = if (isUrgent) {
-            min(frameSeconds * 1000 * URGENT_SHARE, MAX_URGENT_MILLISECONDS)
-        } else {
-            min(frameSeconds * 1000 * SHARE, MAX_MILLISECONDS)
-        }
+    fun rays(frameSeconds: Float, effort: Effort): Int {
+        val milliseconds = min(frameSeconds * 1000 * effort.share, effort.maxMilliseconds)
 
         return (milliseconds * 1e6f / nanosecondsPerRay).toInt().coerceIn(MIN_RAYS, MAX_RAYS)
     }

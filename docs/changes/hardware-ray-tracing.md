@@ -32,7 +32,7 @@ Upstream has no hardware ray tracing. Its "raytraced lights" use shadow maps in 
 | `config/HardwareRayTracing.kt` | What the config screen says: not available, needs a restart, or stopped working |
 | `src/test/kotlin/.../rt/` | 19 unit tests: section selection, packing, limits and fading, joined faces |
 | `src/clientqa/java/.../qa/RayTracingQa.java` | Scenarios `rt`, `rt-terrain`, `rt-bench`, `rt-budget`, `rt-plants`, `rt-unavailable`, `rt-restart` |
-| `src/clientqa/java/.../qa/GpuTimer.java` | Time the graphics card spends on the main render pass, for `rt-bench` |
+| `src/clientqa/java/.../qa/GpuTimer.java` | Time the graphics card spends on the main render pass and on what is prepared before it, for `rt-bench` and `ambient-traced-bench` |
 
 Settings:
 

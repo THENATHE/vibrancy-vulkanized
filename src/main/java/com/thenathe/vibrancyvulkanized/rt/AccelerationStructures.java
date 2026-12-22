@@ -91,11 +91,13 @@ final class AccelerationStructures {
 
     /** Which rays an instance can be hit by, compared with the mask each ray has. */
     static final int MASK_TERRAIN = 1;
+    /** Terrain that bounced light goes past. */
+    static final int MASK_PLANTS = 4;
     /** Not in use yet: for a structure of entity models beside the sections, see "Entities" in docs/RT-DESIGN.md. */
     static final int MASK_ENTITIES = 2;
 
     /** Where a section stands in the world, and the address of its {@link SectionSurfaces} or 0. */
-    record Placement(Section section, BlockPos origin, long surfaces) {
+    record Placement(Section section, BlockPos origin, long surfaces, int mask) {
     }
 
     private final class Structure {
@@ -397,7 +399,7 @@ final class AccelerationStructures {
         int index = 0;
         for (Placement placement : placements) {
             Section section = placement.section();
-            writeInstance(instances.mapped + (long) index * INSTANCE_BYTES, index, section.structure.address, placement.origin().subtract(origin));
+            writeInstance(instances.mapped + (long) index * INSTANCE_BYTES, index, section.structure.address, placement.origin().subtract(origin), placement.mask());
             long entry = sectionTable.mapped + (long) index * SECTION_ENTRY_BYTES;
             MemoryUtil.memPutLong(entry, section.shading.address);
             MemoryUtil.memPutLong(entry + 8, placement.surfaces());
@@ -439,7 +441,7 @@ final class AccelerationStructures {
     }
 
     /** One VkAccelerationStructureInstanceKHR: a 3x4 matrix, then index and mask, flags, and the structure's address. */
-    static void writeInstance(long target, int index, long structureAddress, BlockPos offset) {
+    static void writeInstance(long target, int index, long structureAddress, BlockPos offset, int mask) {
         for (int i = 0; i < 12; i++) {
             MemoryUtil.memPutFloat(target + i * 4L, 0.0F);
         }
@@ -449,7 +451,7 @@ final class AccelerationStructures {
         MemoryUtil.memPutFloat(target + 28, offset.getY() + SectionMesh.CENTRE);
         MemoryUtil.memPutFloat(target + 40, SectionMesh.SCALE);
         MemoryUtil.memPutFloat(target + 44, offset.getZ() + SectionMesh.CENTRE);
-        MemoryUtil.memPutInt(target + 48, index | MASK_TERRAIN << 24);
+        MemoryUtil.memPutInt(target + 48, index | mask << 24);
         // no flags: the side the game's quads are seen from already is the front
         MemoryUtil.memPutInt(target + 52, 0);
         MemoryUtil.memPutLong(target + 56, structureAddress);

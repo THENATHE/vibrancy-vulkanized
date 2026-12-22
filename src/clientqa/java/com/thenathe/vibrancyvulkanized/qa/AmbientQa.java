@@ -686,6 +686,15 @@ public final class AmbientQa implements FabricClientGameTest {
                 checks.put("settled after, terrain %d, %s".formatted(i, mode), "%.0f ms".formatted((System.nanoTime() - before) / 1e6));
                 still("terrain-" + i + "-" + (mode == GlobalIllumination.RAY_TRACED ? "traced" : mode.name().toLowerCase(java.util.Locale.ROOT)));
                 cost("terrain " + i + ", " + mode + " 0", () -> context.waitTicks(60));
+
+                if (i == 0) {
+                    command("gamerule advance_time true");
+                    cost("30 seconds of daylight, " + mode + " 0", () -> context.waitTicks(600));
+                    command("gamerule advance_time false");
+                    command("time set 2500");
+                    settle();
+                }
+
                 checks.put("state, terrain " + i + ", " + mode, context.computeOnClient(client -> RayTracing.describe()));
             }
         }
