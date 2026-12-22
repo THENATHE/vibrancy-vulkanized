@@ -65,8 +65,10 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         private const val LAMP_FLOATS = 8
         const val NO_LAMPS = 0
 
-        /** One row for each entity, with a texel for each side. */
-        private const val ENTITY_WIDTH = 8
+        /** Texels for each side of an entity. One with all the rays would keep the whole frame waiting for it. */
+        private const val ENTITY_SIDE_WIDTH = 4
+        /** One row for each entity, with its six sides after each other. */
+        private const val ENTITY_WIDTH = 6 * ENTITY_SIDE_WIDTH
         const val MAX_ENTITIES = 256
         private const val RAYS_PER_ENTITY_SIDE = 64
 
@@ -133,6 +135,7 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         }
         private val entityPipeline = pipeline("entity", "", gatherTextures) {
             withShaderDefine("ENTITY_WIDTH", ENTITY_WIDTH)
+            withShaderDefine("ENTITY_SIDE_WIDTH", ENTITY_SIDE_WIDTH)
             withShaderDefine("TARGET_WIDTH", ENTITY_WIDTH)
             withShaderDefine("TARGET_HEIGHT", MAX_ENTITIES)
             withColorTargetState(blend)
@@ -324,7 +327,7 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         }
     }
 
-    /** The light on entities, with a row for each and a column for each side in the game's order. */
+    /** The light on entities, with a row for each and four columns for each side, in the game's order. */
     val entityView: GpuTextureView
         get() = entities.view
 
@@ -336,7 +339,7 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         val rest = ((x - blockX) * 1024).toInt() or (((y - blockY) * 1024).toInt() shl 10) or (((z - blockZ) * 1024).toInt() shl 20)
 
         for (side in 0 until 6) {
-            entitySides.add(blockX - origin.x, blockY - origin.y, blockZ - origin.z, side, row * ENTITY_WIDTH + side, rest, 0L, 0, weight, RAYS_PER_ENTITY_SIDE)
+            entitySides.add(blockX - origin.x, blockY - origin.y, blockZ - origin.z, side, row * ENTITY_WIDTH + side * ENTITY_SIDE_WIDTH, rest, 0L, 0, weight, RAYS_PER_ENTITY_SIDE)
         }
     }
 

@@ -28,9 +28,16 @@ object EntityIllumination {
     private const val FADE_LENGTH = 8f
     /** How fast light follows an entity that moves, as a part of the difference per second. */
     private const val FOLLOW_SPEED = 12f
+    /** How long it takes until it has caught up. */
+    private const val FOLLOW_SECONDS = 0.5f
+    /** Blocks that an entity has to move for its light to be worth another look. */
+    private const val MOVEMENT = 0.1
 
     private class Slot(val row: Int) {
         var isUsed = true
+        var place = Vec3.ZERO
+        /** How much longer to keep following. */
+        var secondsLeft = 0f
     }
 
     private val slots = HashMap<Int, Slot>()
@@ -58,7 +65,8 @@ object EntityIllumination {
     fun strengthAt(x: Double, y: Double, z: Double): Float =
         if (isActive) ((DISTANCE - sqrt(camera.distanceToSqr(x, y, z)).toFloat()) / FADE_LENGTH).coerceIn(0f, 1f) else 0f
 
-    internal fun update(frame: LightFrame, tracer: SurfaceTracer) {
+    /** Entities that stand still in light that stays the same keep what they have. */
+    internal fun update(frame: LightFrame, tracer: SurfaceTracer, isLightChanging: Boolean) {
         camera = Vec3(frame.camera.x, frame.camera.y, frame.camera.z)
         val now = System.nanoTime()
         val seconds = min((now - lastFrame) / 1e9f, 0.1f)
@@ -77,7 +85,16 @@ object EntityIllumination {
             val known = slots[id]
             val slot = known ?: if (freeRows.isEmpty) continue else Slot(freeRows.popInt()).also { slots[id] = it }
             slot.isUsed = true
-            tracer.lightEntity(center.x, center.y, center.z, slot.row, if (known == null) 1f else 1 - exp(-seconds * FOLLOW_SPEED))
+
+            if (isLightChanging || slot.place.distanceToSqr(center) > MOVEMENT * MOVEMENT) {
+                slot.place = center
+                slot.secondsLeft = FOLLOW_SECONDS
+            }
+
+            if (slot.secondsLeft > 0f) {
+                slot.secondsLeft -= seconds
+                tracer.lightEntity(center.x, center.y, center.z, slot.row, if (known == null) 1f else 1 - exp(-seconds * FOLLOW_SPEED))
+            }
         }
 
         slots.values.filterNot { it.isUsed }.forEach { freeRows.add(it.row) }

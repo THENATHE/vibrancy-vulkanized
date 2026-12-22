@@ -19,18 +19,28 @@ uniform sampler2D u_BlockTex;
 uniform sampler2D u_LightTex;
 uniform sampler2D u_EntityLightTex;
 
+// same as ENTITY_SIDE_WIDTH in SurfaceTracer
+const int SIDE_WIDTH = 4;
+
 layout(location = 0) out vec4 fragColor;
+
+// in the game's order of sides: down, up, north, south, west, east
+vec4 sideLight(int side) {
+    ivec2 first = ivec2(side * SIDE_WIDTH, int(u_Illumination.x));
+    vec4 light = vec4(0.0);
+
+    for (int part = 0; part < SIDE_WIDTH; part++) {
+        light += texelFetch(u_EntityLightTex, first + ivec2(part, 0), 0);
+    }
+
+    return light;
+}
 
 void main() {
     vec4 color = texture(u_BlockTex, v_TexCoord) * v_Color;
     vec3 normal = faceNormal(dFdx(v_ViewPosition), dFdy(v_ViewPosition), v_ViewPosition);
     vec3 share = normal * normal;
-    int row = int(u_Illumination.x);
-
-    // in the game's order of sides: down, up, north, south, west, east
-    vec4 light = texelFetch(u_EntityLightTex, ivec2(normal.y > 0.0 ? 1 : 0, row), 0) * share.y
-        + texelFetch(u_EntityLightTex, ivec2(normal.z > 0.0 ? 3 : 2, row), 0) * share.z
-        + texelFetch(u_EntityLightTex, ivec2(normal.x > 0.0 ? 5 : 4, row), 0) * share.x;
+    vec4 light = sideLight(normal.y > 0.0 ? 1 : 0) * share.y + sideLight(normal.z > 0.0 ? 3 : 2) * share.z + sideLight(normal.x > 0.0 ? 5 : 4) * share.x;
 
     if (light.a < 0.01) {
         fragColor = vec4(0.0);

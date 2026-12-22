@@ -47,8 +47,8 @@ object TracedIllumination {
         }
 
         try {
-            scene.updateSurfaces(BlockPos(frame.camera.intX, frame.camera.intY, frame.camera.intZ), sources, isVisible) {
-                EntityIllumination.update(frame, it)
+            scene.updateSurfaces(BlockPos(frame.camera.intX, frame.camera.intY, frame.camera.intZ), sources, isVisible) { tracer, isChanging ->
+                EntityIllumination.update(frame, tracer, isChanging)
             }
             EntityIllumination.texture = scene.entityLight
             light = scene.surfaceLight?.let { Light(it, scene.surfaceTable) }

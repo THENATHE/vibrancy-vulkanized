@@ -18,5 +18,6 @@ void main() {
     SurfaceFrame frame = surfaceFrame(job);
     // the middle isn't at a whole block, the rest is in 1/1024 along each axis
     vec3 origin = vec3(job.cell) + vec3(job.index & 1023, job.index >> 10 & 1023, job.index >> 20 & 1023) / 1024.0;
-    fragColor = gatherFrom(origin, frame, vec2(0.0), 0, 1, job.rays) * job.weight;
+    int part = int(gl_FragCoord.x) % ENTITY_SIDE_WIDTH;
+    fragColor = gatherFrom(origin, frame, vec2(0.0), part, ENTITY_SIDE_WIDTH, job.rays) * job.weight;
 }

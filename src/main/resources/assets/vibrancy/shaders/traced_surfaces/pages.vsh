@@ -13,7 +13,7 @@ void main() {
     int page = Jobs(u_Work.xy).at[v_Job].page;
 
 #if defined(ENTITY_WIDTH)
-    vec2 texel = vec2(page % ENTITY_WIDTH, page / ENTITY_WIDTH) + CORNERS[gl_VertexIndex % 6];
+    vec2 texel = vec2(page % ENTITY_WIDTH, page / ENTITY_WIDTH) + CORNERS[gl_VertexIndex % 6] * vec2(ENTITY_SIDE_WIDTH, 1.0);
 #elif defined(SINGLE_TEXEL)
     vec2 texel = vec2(singleTexel(page)) + CORNERS[gl_VertexIndex % 6];
 #else

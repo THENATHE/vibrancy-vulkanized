@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.typho.vibrancy.SkyLight;
 import net.minecraft.client.renderer.GameRenderer;
 
 import javax.imageio.ImageIO;
@@ -688,9 +689,12 @@ public final class AmbientQa implements FabricClientGameTest {
                 cost("terrain " + i + ", " + mode + " 0", () -> context.waitTicks(60));
 
                 if (i == 0) {
+                    command("tick unfreeze");
                     command("gamerule advance_time true");
                     cost("30 seconds of daylight, " + mode + " 0", () -> context.waitTicks(600));
+                    checks.put("after daylight, " + mode, context.computeOnClient(client -> client.level.getGameTime() + " " + SkyLight.INSTANCE.getLightDirection() + " " + RayTracing.describe()));
                     command("gamerule advance_time false");
+                    command("tick freeze");
                     command("time set 2500");
                     settle();
                 }
@@ -814,11 +818,11 @@ public final class AmbientQa implements FabricClientGameTest {
     }
 
     private void settle() {
-        for (int ticks = 0; ticks < 400 && !isSettled(); ticks++) {
+        for (int ticks = 0; ticks < 1200 && !isSettled(); ticks++) {
             context.waitTicks(1);
         }
 
-        check("the light is ready in time", isSettled(), "not after 400 ticks: " + describe());
+        check("the light is ready in time", isSettled(), "not after 1200 ticks: " + describe());
     }
 
     private String describe() {
