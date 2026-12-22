@@ -12,6 +12,7 @@ Details live in one file per area under `docs/changes/`. This page lists the are
 | Settings, config screen, 4.3.8 light packs and missing block data | [`changes/settings-and-resources.md`](changes/settings-and-resources.md) | Written |
 | Light on water, glass and entities, highlights, flicker, the light limit and smooth vanilla light | [`changes/render-features.md`](changes/render-features.md) | Written |
 | Hardware ray traced shadows of block lights | [`changes/hardware-ray-tracing.md`](changes/hardware-ray-tracing.md), design in [`RT-DESIGN.md`](RT-DESIGN.md) | Written |
+| Faux PBR and raking light on terrain | [`changes/surface-shading.md`](changes/surface-shading.md) | Written |
 | Documentation | This folder, plus `README.md` and `CREDITS.md` in the repository root | First version written |
 
 Add a row here when a new area starts.

@@ -28,6 +28,17 @@ object VibrancySettings {
     @JvmField
     var globalIlluminationStrength = 1f
 
+    /** Reflections of lights and the sky on terrain, by how rough each block is and how shallow it is looked at. */
+    @JvmField
+    var fauxPbrEnabled = false
+    @JvmField
+    var fauxPbrStrength = 1f
+    /** Light that comes from the side shows the relief of terrain's textures. */
+    @JvmField
+    var rakingLightEnabled = false
+    @JvmField
+    var rakingLightStrength = 1f
+
     @JvmField
     var raytracedLightsEnabled = true
     /** The nearest lights on screen are drawn, up to this many. */

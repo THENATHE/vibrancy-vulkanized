@@ -7,6 +7,7 @@ import com.mojang.renderpearl.api.textures.GpuTextureView
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.rt.RayBudget
 import com.thenathe.vibrancyvulkanized.rt.RayTracing
+import com.thenathe.vibrancyvulkanized.surface.SurfaceShading
 import net.caffeinemc.mods.sodium.api.texture.SpriteUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlas
@@ -192,8 +193,10 @@ object BlockLightRenderer {
     }
 
     private fun render(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, lights: List<RaytracedLight>, translucent: Boolean) {
-        if (!LightPipelines.use(pass, LightPipelines.blockLight(shadows, translucent = translucent))) {
-            if (shadows !== shadowMaps) {
+        val pipeline = LightPipelines.blockLight(shadows, translucent = translucent)
+
+        if (!LightPipelines.use(pass, pipeline)) {
+            if (shadows !== shadowMaps && !SurfaceShading.isUsedBy(pipeline)) {
                 RayTracing.fail(IllegalStateException("the graphics driver rejected the ray tracing shader"))
             }
 
@@ -274,5 +277,6 @@ object BlockLightRenderer {
         @Suppress("DEPRECATION")
         pass.setUniform("u_BlockTex", textures.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView(), sampler)
         pass.setUniform("u_MaterialTex", textures.getTexture(Vibrancy.materialAtlasLocation).textureView(), sampler)
+        SurfaceShading.bind(pass)
     }
 }

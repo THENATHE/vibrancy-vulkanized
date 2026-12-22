@@ -18,6 +18,8 @@ import com.thenathe.vibrancyvulkanized.render.QuadIndices
 import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
 import com.thenathe.vibrancyvulkanized.render.TranslucentDepth
 import com.thenathe.vibrancyvulkanized.rt.RayTracing
+import com.thenathe.vibrancyvulkanized.surface.SurfaceFiles
+import com.thenathe.vibrancyvulkanized.surface.SurfaceShading
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
@@ -234,6 +236,7 @@ object Vibrancy : ClientModInitializer {
 
         if (!VibrancySettings.enabled || sectionManager == null) {
             AmbientLight.stop()
+            SurfaceShading.close()
             return
         }
 
@@ -247,6 +250,7 @@ object Vibrancy : ClientModInitializer {
         }
 
         SkyLight.prepare(frame)
+        SurfaceShading.prepare()
         AmbientLight.prepare(frame, sectionManager)
         QuadIndices.upload()
         this.frame = frame
@@ -362,6 +366,7 @@ object Vibrancy : ClientModInitializer {
             EntityGeometry.close()
             SubtleLightAtlas.close()
             AmbientLight.stop()
+            SurfaceShading.close()
         }
 
         CommonLifecycleEvents.TAGS_LOADED.register { _, _ ->
@@ -375,5 +380,6 @@ object Vibrancy : ClientModInitializer {
         resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader)
         resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader)
         resources.registerReloadListener(id("entity_materials"), EntityMaterials)
+        resources.registerReloadListener(id("surfaces"), SurfaceFiles)
     }
 }

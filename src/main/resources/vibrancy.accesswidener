@@ -17,3 +17,4 @@ accessible method com/mojang/blaze3d/pipeline/RenderPipeline <init> (Lnet/minecr
 accessible class net/minecraft/client/renderer/texture/TextureManager$Entry
 accessible field net/minecraft/client/renderer/texture/TextureManager$Entry current Lnet/minecraft/client/renderer/texture/TextureHandle;
 accessible field net/minecraft/client/renderer/texture/TextureManager byPath Ljava/util/Map;
+accessible field net/minecraft/client/renderer/texture/TextureAtlas texturesByName Ljava/util/Map;
