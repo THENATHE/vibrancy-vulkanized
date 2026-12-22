@@ -1,5 +1,6 @@
 package net.typho.vibrancy.storage
 
+import com.mojang.blaze3d.vertex.VertexFormat
 import com.mojang.renderpearl.api.commands.RenderPass
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
@@ -323,26 +324,43 @@ open class RaytracedLight(
     }
 
     fun renderDynamic(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, share: Float, translucent: Boolean) {
-        if (EntityGeometry.entries.none { isLit(it, translucent) } || !setScissor(pass, frame)) {
+        if (EntityGeometry.getEntries().none { isLit(it, translucent) } || !setScissor(pass, frame)) {
             return
         }
 
         val flags = BlockLightRenderer.bindShadows(pass, this, shadows)
         val color = color(frame, share)
 
-        EntityGeometry.drawBatches(
-            pass,
-            { it.key.isTranslucent == translucent },
-            { LightPipelines.blockLight(shadows, it, translucent) },
-            onRejected = {
-                if (shadows !== BlockLightRenderer.shadowMaps) {
+        var format: VertexFormat? = null
+        var isUsable = false
+
+        for (batch in EntityGeometry.getBatches()) {
+            if (batch.key.isTranslucent != translucent) {
+                continue
+            }
+
+            if (batch.key.format !== format) {
+                format = batch.key.format
+                isUsable = EntityGeometry.usePipeline(pass, LightPipelines.blockLight(shadows, format, translucent))
+
+                if (!isUsable && shadows !== BlockLightRenderer.getShadowMaps()) {
                     // frees what the shader reads, so the rest has to come from the shadow map, which is drawn with next
                     BlockLightRenderer.giveUpRays()
                     return
                 }
             }
-        ) { batch ->
-            if (batch.collect { isLit(it, translucent) }) {
+
+            if (!isUsable) {
+                continue
+            }
+
+            for (part in 0 until batch.size()) {
+                if (isLit(batch.entry(part), translucent)) {
+                    batch.collect(part)
+                }
+            }
+
+            if (!QuadDraws.isEmpty()) {
                 PushConstants.begin()
                     .vec4(0f, 0f, 0f, info.radius)
                     .vec4(

@@ -1,6 +1,7 @@
 package com.thenathe.vibrancyvulkanized.ambient
 
 import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.vertex.VertexFormat
 import com.mojang.renderpearl.api.commands.RenderPass
 import com.mojang.renderpearl.api.textures.FilterMode
 import com.mojang.renderpearl.api.textures.GpuTextureView
@@ -76,11 +77,11 @@ object EntityIllumination {
 
         slots.values.forEach { it.isUsed = false }
 
-        for (entity in EntityGeometry.entries) {
+        for (entity in EntityGeometry.getEntries()) {
             val id = entity.entityId
             val center = entity.bounds.center
 
-            if (id == EntityGeometry.NO_ENTITY || !entity.isVisible || !entity.hasDraws || strengthAt(center.x, center.y, center.z) <= 0f) {
+            if (id == EntityGeometry.NO_ENTITY || !entity.isVisible || !entity.hasDraws() || strengthAt(center.x, center.y, center.z) <= 0f) {
                 continue
             }
 
@@ -116,10 +117,26 @@ object EntityIllumination {
         pass.setUniform("u_LightTex", Minecraft.getInstance().gameRenderer.lightmap(), linear)
         pass.setUniform("u_EntityLightTex", texture, nearest)
 
-        EntityGeometry.drawBatches(pass, { it.key.isTranslucent == translucent && it.hasLightLevel }, { LightPipelines.entityIllumination(it, translucent) }) { batch ->
+        var format: VertexFormat? = null
+        var isUsable = false
+
+        for (batch in EntityGeometry.getBatches()) {
+            if (batch.key.isTranslucent != translucent || !batch.hasLightLevel()) {
+                continue
+            }
+
+            if (batch.key.format !== format) {
+                format = batch.key.format
+                isUsable = EntityGeometry.usePipeline(pass, LightPipelines.entityIllumination(batch.key.format, translucent))
+            }
+
+            if (!isUsable) {
+                continue
+            }
+
             batch.bindTexture(pass)
 
-            for (part in 0 until batch.size) {
+            for (part in 0 until batch.size()) {
                 val entity = batch.entry(part)
                 val slot = slots[entity.entityId]
 

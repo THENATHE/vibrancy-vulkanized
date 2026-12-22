@@ -135,7 +135,7 @@ public final class RayTracingQa implements FabricClientGameTest {
         entities();
         compare("entities");
         rayTracing(true);
-        check("entities keep their shadow maps", EntityShadowMaps.INSTANCE.getCount() == 1, EntityShadowMaps.INSTANCE.getCount());
+        check("entities keep their shadow maps", EntityShadowMaps.getCount() == 1, EntityShadowMaps.getCount());
         command("kill @e[type=!player]");
 
         borders();
@@ -168,7 +168,7 @@ public final class RayTracingQa implements FabricClientGameTest {
         rayTracing(true);
         manyLights();
         settle();
-        int visible = context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().size());
+        int visible = context.computeOnClient(client -> BlockLightRenderer.getVisible().size());
         int limit = VibrancySettings.maxRayTracedLights;
         int distance = VibrancySettings.rayTracedLightDistance;
         check("the scene has more lights than the limit", visible > limit, visible);
@@ -183,20 +183,20 @@ public final class RayTracingQa implements FabricClientGameTest {
 
         VibrancySettings.maxRayTracedLights = 24;
         context.waitTicks(4);
-        check("lights change over time", context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
+        check("lights change over time", context.computeOnClient(client -> BlockLightRenderer.getVisible().stream()
                 .anyMatch(light -> light.getTracedShare() > 0 && light.getTracedShare() < 1)), "");
-        check("none is dark meanwhile", BlockLightRenderer.INSTANCE.getRendered() == visible, BlockLightRenderer.INSTANCE.getRendered());
+        check("none is dark meanwhile", BlockLightRenderer.getRendered() == visible, BlockLightRenderer.getRendered());
         picture("budget-changing");
         settle();
         check("the limit is kept", traced() > 0 && traced() <= 24, traced());
-        check("all lights are drawn", BlockLightRenderer.INSTANCE.getRendered() == visible, BlockLightRenderer.INSTANCE.getRendered());
+        check("all lights are drawn", BlockLightRenderer.getRendered() == visible, BlockLightRenderer.getRendered());
         picture("budget-24-lights");
 
         VibrancySettings.maxRayTracedLights = 400;
         VibrancySettings.rayTracedLightDistance = 24;
         settle();
-        check("the distance is kept", traced() > 0 && context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
-                .allMatch(light -> BlockLightRenderer.INSTANCE.isTraced(light) == (light.distanceSquared <= 24 * 24))), traced());
+        check("the distance is kept", traced() > 0 && context.computeOnClient(client -> BlockLightRenderer.getVisible().stream()
+                .allMatch(light -> BlockLightRenderer.isTraced(light) == (light.distanceSquared <= 24 * 24))), traced());
         picture("budget-24-blocks");
         rayTracing(false);
         picture("budget-maps");
@@ -219,7 +219,7 @@ public final class RayTracingQa implements FabricClientGameTest {
     }
 
     private long traced() {
-        return context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream().filter(BlockLightRenderer.INSTANCE::isTraced).count());
+        return context.computeOnClient(client -> BlockLightRenderer.getVisible().stream().filter(BlockLightRenderer::isTraced).count());
     }
 
     private void shapes() {
@@ -334,7 +334,7 @@ public final class RayTracingQa implements FabricClientGameTest {
         rayTracing(true);
         command("setblock 4 -60 8 air");
         settle();
-        check("a removed light is gone", BlockLightRenderer.INSTANCE.getTotal() == 2, BlockLightRenderer.INSTANCE.getTotal());
+        check("a removed light is gone", BlockLightRenderer.getTotal() == 2, BlockLightRenderer.getTotal());
     }
 
     private void toggling() {
@@ -353,8 +353,8 @@ public final class RayTracingQa implements FabricClientGameTest {
         context.runOnClient(client -> VibrancySettings.hardwareRayTracing = false);
         context.waitTicks(1);
         picture("toggled-first-frame-of-maps");
-        check("everything has a shadow map at once", context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
-                .allMatch(light -> BlockLightRenderer.INSTANCE.getShadowMaps().isReady(light))), "");
+        check("everything has a shadow map at once", context.computeOnClient(client -> BlockLightRenderer.getVisible().stream()
+                .allMatch(light -> BlockLightRenderer.getShadowMaps().isReady(light))), "");
         check("ray tracing is released", !RayTracing.isActive(), describe());
     }
 
@@ -404,7 +404,7 @@ public final class RayTracingQa implements FabricClientGameTest {
             context.waitTicks(20);
             game.getConnection().waitForChunksRender();
             compare(dimension);
-            check("lights are ray traced in " + dimension, BlockLightRenderer.INSTANCE.getTotal() > 0 && allRayTraced(), describe());
+            check("lights are ray traced in " + dimension, BlockLightRenderer.getTotal() > 0 && allRayTraced(), describe());
         }
 
         command("execute in minecraft:overworld run tp @a 0.5 -57.5 -1.5 0 22");
@@ -425,7 +425,7 @@ public final class RayTracingQa implements FabricClientGameTest {
             command("setblock %d -60 8 stone".formatted(x + 1));
             context.waitTicks(10);
             settle();
-            check("lights are ray traced after " + x + " blocks", BlockLightRenderer.INSTANCE.getTotal() == 1 && allRayTraced(), describe());
+            check("lights are ray traced after " + x + " blocks", BlockLightRenderer.getTotal() == 1 && allRayTraced(), describe());
             checks.put("memory after " + x + " blocks", describe());
         }
 
@@ -446,12 +446,12 @@ public final class RayTracingQa implements FabricClientGameTest {
         }
 
         settle();
-        int visible = context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().size());
-        long traced = context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
-                .filter(light -> BlockLightRenderer.INSTANCE.getShadows().isReady(light)).count());
+        int visible = context.computeOnClient(client -> BlockLightRenderer.getVisible().size());
+        long traced = context.computeOnClient(client -> BlockLightRenderer.getVisible().stream()
+                .filter(light -> BlockLightRenderer.getShadows().isReady(light)).count());
         checks.put("lights at the edge", "%d of %d ray traced".formatted(traced, visible));
         check("some lights use shadow maps beside ray tracing", traced > 0 && traced < visible, traced + "/" + visible);
-        check("all of them are drawn", BlockLightRenderer.INSTANCE.getRendered() == visible, BlockLightRenderer.INSTANCE.getRendered());
+        check("all of them are drawn", BlockLightRenderer.getRendered() == visible, BlockLightRenderer.getRendered());
         picture("edge-traced");
         rayTracing(false);
         picture("edge-maps");
@@ -510,7 +510,7 @@ public final class RayTracingQa implements FabricClientGameTest {
         context.waitTicks(10);
         check("a failure is reported", RayTracing.getFailure() != null, "");
         check("a failure turns ray tracing off", !RayTracing.isActive() && VibrancySettings.hardwareRayTracing, "");
-        check("lights are drawn after a failure", BlockLightRenderer.INSTANCE.getRendered() > 0, BlockLightRenderer.INSTANCE.getRendered());
+        check("lights are drawn after a failure", BlockLightRenderer.getRendered() > 0, BlockLightRenderer.getRendered());
         picture("failed-maps");
         rayTracing(false);
         rayTracing(true);
@@ -532,7 +532,7 @@ public final class RayTracingQa implements FabricClientGameTest {
         entities();
         context.waitTicks(20);
         check("ray tracing is given up", RayTracing.getFailure() != null && !RayTracing.isActive(), RayTracing.getFailure());
-        check("the light is still drawn", BlockLightRenderer.INSTANCE.getRendered() == 1, BlockLightRenderer.INSTANCE.getRendered());
+        check("the light is still drawn", BlockLightRenderer.getRendered() == 1, BlockLightRenderer.getRendered());
         picture("rejected");
         clearSmoke();
         byte[] fallback = Files.readAllBytes(context.takeScreenshot("rejected-again"));
@@ -558,8 +558,8 @@ public final class RayTracingQa implements FabricClientGameTest {
         pressSwitch("restart-switch");
         check("the choice is kept", VibrancySettings.hardwareRayTracing && configFile().contains("\"rayTracing.enabled\": true"), configFile());
         context.waitTicks(20);
-        check("shadow maps are used until then", !RayTracing.isActive() && RayTracing.getFailure() == null && BlockLightRenderer.INSTANCE.getRendered() == 3,
-                BlockLightRenderer.INSTANCE.getRendered());
+        check("shadow maps are used until then", !RayTracing.isActive() && RayTracing.getFailure() == null && BlockLightRenderer.getRendered() == 3,
+                BlockLightRenderer.getRendered());
         picture("after");
         pressSwitch("restart-switch-off");
         check("it can be turned off again", !VibrancySettings.hardwareRayTracing, configFile());
@@ -601,7 +601,7 @@ public final class RayTracingQa implements FabricClientGameTest {
         context.runOnClient(client -> VibrancySettings.hardwareRayTracing = true);
         context.waitTicks(20);
         picture("setting-on");
-        check("shadow maps are used", !RayTracing.isActive() && BlockLightRenderer.INSTANCE.getRendered() == 3, BlockLightRenderer.INSTANCE.getRendered());
+        check("shadow maps are used", !RayTracing.isActive() && BlockLightRenderer.getRendered() == 3, BlockLightRenderer.getRendered());
         glass();
         picture("setting-on-glass");
     }
@@ -746,7 +746,7 @@ public final class RayTracingQa implements FabricClientGameTest {
             });
             context.waitTicks(3);
             // lights change between shadow maps and rays over half a second
-            context.waitFor(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
+            context.waitFor(client -> BlockLightRenderer.getVisible().stream()
                     .allMatch(light -> light.getTracedShare() == null || light.getTracedShare() == 0 || light.getTracedShare() == 1), 100);
         }
 
@@ -754,8 +754,8 @@ public final class RayTracingQa implements FabricClientGameTest {
     }
 
     private boolean allRayTraced() {
-        return context.computeOnClient(client -> !BlockLightRenderer.INSTANCE.getVisible().isEmpty() && RayTracing.isActive()
-                && BlockLightRenderer.INSTANCE.getVisible().stream().allMatch(light -> BlockLightRenderer.INSTANCE.getShadows().isReady(light)));
+        return context.computeOnClient(client -> !BlockLightRenderer.getVisible().isEmpty() && RayTracing.isActive()
+                && BlockLightRenderer.getVisible().stream().allMatch(light -> BlockLightRenderer.getShadows().isReady(light)));
     }
 
     private String describe() {

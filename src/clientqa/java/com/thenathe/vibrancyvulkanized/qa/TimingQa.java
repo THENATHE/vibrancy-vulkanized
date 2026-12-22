@@ -258,7 +258,7 @@ public final class TimingQa implements FabricClientGameTest {
             context.waitTicks(HOLD_TICKS);
             TimingProbe.Result result = context.computeOnClient(client -> TimingProbe.stop());
             String state = context.computeOnClient(client -> "%d lights drawn; %s; %s".formatted(
-                    BlockLightRenderer.INSTANCE.getRendered(), AmbientLight.INSTANCE.describe(), RayTracing.describe()));
+                    BlockLightRenderer.getRendered(), AmbientLight.INSTANCE.describe(), RayTracing.describe()));
             rows.add(new Row(scene, configuration.name(), settled, state, result));
             // whatever ends the run early, what was measured stays
             write();

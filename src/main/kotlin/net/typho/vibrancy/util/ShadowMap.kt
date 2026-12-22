@@ -31,6 +31,7 @@ class ShadowMap(
     }
 
     /** Clears the map and draws into it. */
+    @JvmOverloads
     fun update(label: () -> String, clearColor: Vector4f = NO_TINT, draw: (RenderPass) -> Unit) {
         val descriptor = RenderPassDescriptor.builder(label, if (hasColor) RenderPassLayouts.COLOR_DEPTH else RenderPassLayouts.DEPTH_ONLY)
 

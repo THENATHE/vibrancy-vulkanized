@@ -60,11 +60,11 @@ object VibrancyDebugInfo : DebugScreenEntry {
         displayer.addToGroup(group, "- Draw calls: ${Vibrancy.drawCallsThisFrame} (${DrawMode.getCurrent().name.lowercase()})")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Raytraced Lights")
-        displayer.addToGroup(group, "- Collected (this frame): ${BlockLightRenderer.collected} (avg. ${average(lights.map { it.numCollects })})")
-        displayer.addToGroup(group, "- Updated (this frame): ${BlockLightRenderer.shadowMaps.updatedMaps} (avg. ${average(lights.map { it.numUpdates })})")
-        displayer.addToGroup(group, "- Entity shadows: ${EntityShadowMaps.count} light(s), ${EntityGeometry.lastEntryCount} model(s)")
-        displayer.addToGroup(group, "- Ray tracing: ${BlockLightRenderer.visible.count(BlockLightRenderer::isTraced)} on screen, ${RayTracing.describe()}")
-        displayer.addToGroup(group, "- Rendered: ${BlockLightRenderer.rendered}/${BlockLightRenderer.total}")
+        displayer.addToGroup(group, "- Collected (this frame): ${BlockLightRenderer.getCollected()} (avg. ${average(lights.map { it.numCollects })})")
+        displayer.addToGroup(group, "- Updated (this frame): ${BlockLightRenderer.getShadowMaps().updatedMaps} (avg. ${average(lights.map { it.numUpdates })})")
+        displayer.addToGroup(group, "- Entity shadows: ${EntityShadowMaps.getCount()} light(s), ${EntityGeometry.getLastEntryCount()} model(s)")
+        displayer.addToGroup(group, "- Ray tracing: ${BlockLightRenderer.getVisible().count(BlockLightRenderer::isTraced)} on screen, ${RayTracing.describe()}")
+        displayer.addToGroup(group, "- Rendered: ${BlockLightRenderer.getRendered()}/${BlockLightRenderer.getTotal()}")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Smooth Light and Global Illumination")
         displayer.addToGroup(group, "- ${AmbientLight.describe()}")
@@ -116,7 +116,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
             val light = selectedLight()
 
             if (light != null) {
-                val shadows = BlockLightRenderer.shadowMaps
+                val shadows = BlockLightRenderer.getShadowMaps()
                 val translucent = shadows.getTranslucentMap(light)
                 graphics.tooltip(
                     Minecraft.getInstance().font,

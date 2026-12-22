@@ -242,7 +242,7 @@ object Vibrancy : ClientModInitializer {
         }
 
         val skyDistance = if (SkyLight.isRendered) VibrancySettings.skyLightEntityShadowDistance else 0
-        val blockLightDistance = if (BlockLightRenderer.visible.isEmpty()) 0 else VibrancySettings.entityShadowDistance + RaytracedLight.MAX_LIGHT_RADIUS
+        val blockLightDistance = if (BlockLightRenderer.getVisible().isEmpty()) 0 else VibrancySettings.entityShadowDistance + RaytracedLight.MAX_LIGHT_RADIUS
 
         EntityGeometry.extract(camera, max(skyDistance, blockLightDistance), if (EntityIllumination.isActive) EntityIllumination.DISTANCE else 0) {
             it.distanceToSqr(camera) <= skyDistance * skyDistance || BlockLightRenderer.reaches(it)
@@ -428,7 +428,7 @@ object Vibrancy : ClientModInitializer {
         val resources = ResourceLoader.get(PackType.CLIENT_RESOURCES)
         resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader)
         resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader)
-        resources.registerReloadListener(id("entity_materials"), EntityMaterials)
+        resources.registerReloadListener(id("entity_materials"), EntityMaterials.INSTANCE)
         resources.registerReloadListener(id("surfaces"), SurfaceFiles)
         resources.registerReloadListener(id("retry_shaders"), ResourceManagerReloadListener {
             LightPipelines.retry()
