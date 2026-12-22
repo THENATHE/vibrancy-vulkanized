@@ -59,7 +59,7 @@ object SkyLight {
 
     /** The game's own End flash lights everything evenly, it is left out when this draws one with shadows. */
     @JvmStatic
-    fun replacesEndFlash(level: ClientLevel) = VibrancySettings.enabled && VibrancySettings.skyLightEnabled && level.dimensionType().hasEndFlashes()
+    fun replacesEndFlash(level: ClientLevel) = VibrancySettings.enabled && VibrancySettings.hideEndFlash && VibrancySettings.skyLightEnabled && level.dimensionType().hasEndFlashes()
 
     /** Returns false if there is no light at the moment. */
     private fun updateLight(level: ClientLevel, partialTick: Float): Boolean {

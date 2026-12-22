@@ -10,6 +10,9 @@ base.archivesName = "vibrancy-vulkanized"
 repositories {
     mavenCentral()
     maven("https://maven.caffeinemc.net/releases")
+    maven("https://maven.terraformersmc.com/releases") {
+        content { includeGroup("com.terraformersmc") }
+    }
     maven("https://api.modrinth.com/maven") {
         content { includeGroup("maven.modrinth") }
     }
@@ -30,6 +33,9 @@ dependencies {
     implementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_api_version")}")
     implementation("maven.modrinth:fabric-language-kotlin:${property("fabric_language_kotlin_version")}")
     implementation("net.caffeinemc:sodium-fabric:${property("sodium_version")}")
+
+    // optional, only its config button is used
+    compileOnly("com.terraformersmc:modmenu:${property("modmenu_version")}") { isTransitive = false }
 
     "clientqaImplementation"("net.fabricmc.fabric-api:fabric-client-gametest-api-v1:6.0.25+fae1020b72")
 

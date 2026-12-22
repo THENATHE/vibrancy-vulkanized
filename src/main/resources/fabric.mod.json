@@ -22,6 +22,12 @@
         "adapter": "kotlin",
         "value": "net.typho.vibrancy.Vibrancy"
       }
+    ],
+    "modmenu": [
+      {
+        "adapter": "kotlin",
+        "value": "com.thenathe.vibrancyvulkanized.config.ModMenuIntegration"
+      }
     ]
   },
   "mixins": [
@@ -34,6 +40,12 @@
     "minecraft": ">=26.4 <26.5",
     "java": ">=25",
     "sodium": ">=0.9.4"
+  },
+  "suggests": {
+    "modmenu": "*"
+  },
+  "breaks": {
+    "iris": "*"
   },
   "accessWidener": "vibrancy.accesswidener"
 }

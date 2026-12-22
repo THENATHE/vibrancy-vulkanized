@@ -25,6 +25,9 @@ runs
 
 .kotlin/*
 .env
+# written by unit tests that load the game
+/logs
+
 # test clients
 qa/runs
 qa/deps

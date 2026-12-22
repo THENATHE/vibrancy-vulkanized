@@ -1,12 +1,23 @@
 package com.thenathe.vibrancyvulkanized
 
 /**
- * Everything that can be tuned, in one place so that a config file and screen can be put on top later. All of it is read
- * every frame and can be changed at any time.
+ * The current value of everything that can be tuned. All of it is read every frame and can be changed at any time. The
+ * values here are the defaults, the config file and screen know the ones listed in [config.VibrancyOptions].
  */
 object VibrancySettings {
+    /** Off means that the game looks as if the mod weren't there. */
     @JvmField
     var enabled = true
+
+    /** Entity models are lit the same from every side, which leaves shading to the lights. */
+    @JvmField
+    var removeFaceShading = true
+    /** Takes the game's even End flash out of the lightmap while sky light draws one with shadows. */
+    @JvmField
+    var hideEndFlash = true
+    /** What happens to the light the game itself puts on terrain. Only ever a matter of looks. */
+    @JvmField
+    var vanillaLight = VanillaLightMode.UNCHANGED
 
     @JvmField
     var raytracedLightsEnabled = true
@@ -53,4 +64,21 @@ object VibrancySettings {
     /** How far from the camera, in blocks, entities cast sky light shadows. */
     @JvmField
     var skyLightEntityShadowDistance = 64
+
+    /** Only a wish, the device may not be able to. */
+    @JvmField
+    var hardwareRayTracing = false
+    /** Reserved, entity shadows always come from shadow maps so far. */
+    @JvmField
+    var entityShadowMethod = EntityShadowMethod.SHADOW_MAPS
+}
+
+enum class VanillaLightMode {
+    UNCHANGED,
+    SMOOTH
+}
+
+enum class EntityShadowMethod {
+    SHADOW_MAPS,
+    RAY_TRACED
 }

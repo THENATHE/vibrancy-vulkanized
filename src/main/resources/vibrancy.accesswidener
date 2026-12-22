@@ -13,3 +13,4 @@ accessible field net/minecraft/client/renderer/feature/RenderTypeFeatureRenderer
 accessible field net/minecraft/client/renderer/feature/RenderTypeFeatureRenderer$Group drawRenderTypes Ljava/util/List;
 accessible field net/minecraft/client/renderer/StagedVertexBuffer$Draw format Lcom/mojang/blaze3d/vertex/VertexFormat;
 accessible field net/minecraft/client/renderer/StagedVertexBuffer$Draw primitiveTopology Lcom/mojang/renderpearl/api/pipeline/PrimitiveTopology;
+accessible method com/mojang/blaze3d/pipeline/RenderPipeline <init> (Lnet/minecraft/resources/Identifier;Ljava/util/Map;Lnet/minecraft/client/renderer/ShaderDefines;Ljava/util/Collection;[Lcom/mojang/renderpearl/api/pipeline/ColorTargetState;Lcom/mojang/renderpearl/api/pipeline/DepthStencilState;Lcom/mojang/renderpearl/api/pipeline/PolygonMode;Z[Lcom/mojang/blaze3d/vertex/VertexFormat;Lcom/mojang/renderpearl/api/pipeline/PrimitiveTopology;I)V
