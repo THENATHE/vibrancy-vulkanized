@@ -5,8 +5,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.thenathe.vibrancyvulkanized.render.WaterTransmission;
-import kotlin.collections.CollectionsKt;
-import kotlin.text.StringsKt;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.SpriteLoader;
@@ -25,6 +23,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,13 +46,10 @@ public class AtlasManagerMixin {
             )
     )
     private static <E> List<E> clinit(@NotNull E[] elements, Operation<List<E>> original) {
-        return (List<E>) CollectionsKt.plus(
-                original.call((Object) elements),
-                CollectionsKt.listOf(
-                        new AtlasManager.AtlasConfig(Vibrancy.transmissionAtlasLocation, Vibrancy.transmissionAtlasId, true),
-                        new AtlasManager.AtlasConfig(Vibrancy.materialAtlasLocation, Vibrancy.materialAtlasId, true)
-                )
-        );
+        List<Object> atlases = new ArrayList<>(original.call((Object) elements));
+        atlases.add(new AtlasManager.AtlasConfig(Vibrancy.transmissionAtlasLocation, Vibrancy.transmissionAtlasId, true));
+        atlases.add(new AtlasManager.AtlasConfig(Vibrancy.materialAtlasLocation, Vibrancy.materialAtlasId, true));
+        return (List<E>) atlases;
     }
 
     @WrapOperation(
@@ -70,14 +66,15 @@ public class AtlasManagerMixin {
             @Local(argsOnly = true, ordinal = 0) Executor executor,
             @Local ResourceManager resourceManager
     ) {
-        original.call(CollectionsKt.filter(instance, stitch -> !stitch.entry().config().definitionLocation().getNamespace().equals(Vibrancy.MOD_ID)), consumer);
+        original.call(instance.stream().filter(stitch -> !stitch.entry().config().definitionLocation().getNamespace().equals(Vibrancy.MOD_ID)).toList(), consumer);
 
-        CollectionsKt.filter(instance, stitch -> stitch.entry().config().definitionLocation().getNamespace().equals(Vibrancy.MOD_ID)).forEach(pending -> {
+        instance.stream().filter(stitch -> stitch.entry().config().definitionLocation().getNamespace().equals(Vibrancy.MOD_ID)).toList().forEach(pending -> {
             SpriteResourceLoader resourceLoader = SpriteResourceLoader.create(pending.entry().config().additionalMetadata());
             String path = pending.entry().config().definitionLocation().getPath();
-            String type = StringsKt.substringAfterLast(path, '/', "");
-            Identifier mainAtlasId = Identifier.bySeparator(StringsKt.substringBeforeLast(path, '/', path), '/');
-            CompletableFuture<SpriteLoader.Preparations> mainPreparations = CollectionsKt.first(instance, stitch -> stitch.entry().config().definitionLocation().equals(mainAtlasId)).preparations();
+            int typeSeparator = path.lastIndexOf('/');
+            String type = typeSeparator < 0 ? "" : path.substring(typeSeparator + 1);
+            Identifier mainAtlasId = Identifier.bySeparator(typeSeparator < 0 ? path : path.substring(0, typeSeparator), '/');
+            CompletableFuture<SpriteLoader.Preparations> mainPreparations = instance.stream().filter(stitch -> stitch.entry().config().definitionLocation().equals(mainAtlasId)).findFirst().orElseThrow().preparations();
 
             CompletableFuture.supplyAsync(() -> SpriteSourceList.load(resourceManager, pending.entry().config().definitionLocation()).list(resourceManager), executor)
                     .thenCompose(sprites -> SpriteLoaderAccessor.vibrancy$runSpriteSuppliers(resourceLoader, sprites, executor))
