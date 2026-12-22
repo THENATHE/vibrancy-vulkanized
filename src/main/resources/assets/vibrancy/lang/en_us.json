@@ -55,7 +55,7 @@
   "config.vibrancy.skyLights.entityShadowDistance": "Entity Shadow Distance",
   "config.vibrancy.skyLights.entityShadowDistance.tooltip": "How far from the camera entities have a shadow from the sky.",
 
-  "config.vibrancy.entityShadows": "Entity Shadows",
+  "config.vibrancy.entityShadows": "Entities",
   "config.vibrancy.entityShadows.enabled": "Entities",
   "config.vibrancy.entityShadows.enabled.tooltip": "Players, mobs, items and other entities block light.",
   "config.vibrancy.entityShadows.blockEntityShadows": "Block Entities",

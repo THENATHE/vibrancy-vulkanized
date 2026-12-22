@@ -2,6 +2,7 @@
 
 Usage: python3 -I qa/run_client.py <label> <scenario> [--api vulkan|opengl] [--validation] [--size WxH] [--distance N]
                                    [--extra-jar PATH ...] [--prop KEY=VALUE ...]
+                                   [--pack PATH ...]
 
 Scenarios are listed in src/clientqa/.../VibrancyQa.java. The client has Fabric API, Fabric Language Kotlin, Sodium, the
 mod and the QA driver.
@@ -45,6 +46,7 @@ parser.add_argument("--distance", type=int, default=4)
 parser.add_argument("--max-fps", type=int, default=60)
 parser.add_argument("--username", default="VibrancyTester")
 parser.add_argument("--extra-jar", action="append", default=[])
+parser.add_argument("--pack", action="append", default=[], help="a resource pack to have switched on from the start, topmost last")
 parser.add_argument("--kotlin-jar", help="a Fabric Language Kotlin jar in place of the one built against")
 parser.add_argument("--prop", action="append", default=[])
 parser.add_argument("--gpu-display", action="store_true", help="headless gamescope in place of Xvfb, for OpenGL on the GPU")
@@ -91,6 +93,11 @@ for mod in mods:
 options = (f"guiScale:2\npauseOnLostFocus:false\nrenderDistance:{args.distance}\n"
            f"simulationDistance:5\nmaxFps:{args.max_fps}\nonboardAccessibility:false\nrenderClouds:\"false\"\nfov:0.0\n"
            "enableVsync:false\ninactivityFpsLimit:\"minimized\"\nskipMultiplayerWarning:true\njoinedFirstServer:true\ntutorialStep:none\n")
+if args.pack:
+    (game / "resourcepacks").mkdir()
+    for pack in map(Path, args.pack):
+        (shutil.copytree if pack.is_dir() else shutil.copy2)(pack, game / "resourcepacks" / pack.name)
+    options += f"resourcePacks:{json.dumps(['vanilla'] + ['file/' + Path(pack).name for pack in args.pack])}\n"
 (game / "options.txt").write_text(options)
 for stale in ("qa-result.json", "run-summary.json"):
     (game / stale).unlink(missing_ok=True)

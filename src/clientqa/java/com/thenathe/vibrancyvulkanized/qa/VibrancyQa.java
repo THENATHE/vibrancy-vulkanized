@@ -1,8 +1,13 @@
 package com.thenathe.vibrancyvulkanized.qa;
 
 import com.google.gson.GsonBuilder;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.terraformersmc.modmenu.ModMenu;
+import com.thenathe.vibrancyvulkanized.VanillaLightMode;
 import com.thenathe.vibrancyvulkanized.VibrancySettings;
+import com.thenathe.vibrancyvulkanized.config.SettingCategory;
+import com.thenathe.vibrancyvulkanized.config.screen.VibrancyConfigScreen;
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer;
 import com.thenathe.vibrancyvulkanized.render.DrawMode;
 import com.thenathe.vibrancyvulkanized.render.EntityShadowMaps;
@@ -11,7 +16,10 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
+import net.minecraft.world.level.block.Blocks;
+import net.typho.vibrancy.BlockLightType;
 import net.typho.vibrancy.SkyLight;
 import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.storage.RaytracedLight;
@@ -67,6 +75,11 @@ public final class VibrancyQa implements FabricClientGameTest {
                 bench();
             } else if (scenario.equals("travel")) {
                 travel();
+            } else if (scenario.equals("settings")) {
+                look();
+                endFlash();
+                configScreen();
+                packs();
             } else {
                 blockLights();
                 tint();
@@ -77,6 +90,8 @@ public final class VibrancyQa implements FabricClientGameTest {
                 endFlash();
                 reload();
                 debugScreen();
+                look();
+                configScreen();
             }
 
             game.close();
@@ -248,6 +263,10 @@ public final class VibrancyQa implements FabricClientGameTest {
         check("found an End flash", intensity >= 0.9f, intensity);
         both("end-flash");
         check("End flash rendered", SkyLight.INSTANCE.isRendered(), "");
+        VibrancySettings.hideEndFlash = false;
+        context.waitTicks(4);
+        picture("end-flash-both");
+        VibrancySettings.hideEndFlash = true;
         command("execute in minecraft:overworld run tp @a 0.5 -57.5 0.5 0 25");
         context.waitTicks(60);
         game.getConnection().waitForChunksRender();
@@ -370,6 +389,135 @@ public final class VibrancyQa implements FabricClientGameTest {
         picture("debug-screen");
         context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
         command("gamemode spectator @a");
+    }
+
+    /** Entity models with and without the game's shading of their sides. */
+    private void look() {
+        command("time set noon");
+        clear();
+        command("summon pig -1.5 -60 5.5 {NoAI:1b,Rotation:[60f,0f]}");
+        command("summon iron_golem 1.5 -60 6.5 {NoAI:1b,Rotation:[150f,0f]}");
+        command("setblock 0 -60 4 chest");
+        stand(0.5, -59, 1.5, 0, 10);
+        VibrancySettings.skyLightEnabled = false;
+        VibrancySettings.vanillaLight = VanillaLightMode.UNCHANGED;
+        context.waitTicks(5);
+        picture("shading-removed");
+        VibrancySettings.removeFaceShading = false;
+        context.waitTicks(5);
+        picture("shading-kept");
+        VibrancySettings.removeFaceShading = true;
+        VibrancySettings.enabled = false;
+        context.waitTicks(5);
+        picture("shading-mod-off");
+        VibrancySettings.enabled = true;
+        VibrancySettings.skyLightEnabled = true;
+    }
+
+    /** Opens every page and changes settings with the keyboard only, the way a player would. */
+    private void configScreen() {
+        Path file = Path.of("config/vibrancy_vulkanized.json");
+        check("nothing is saved before something is changed", !Files.exists(file), "");
+        openConfigScreen();
+
+        for (SettingCategory category : SettingCategory.values()) {
+            picture("config-" + category.getKey());
+            context.getInput().setCursorPos(context.computeOnClient(client -> client.getWindow().getScreenWidth() / 2.0), 200);
+            context.getInput().scroll(-50);
+            context.waitTicks(2);
+            picture("config-" + category.getKey() + "-end");
+            context.getInput().pressKey(InputConstants.KEY_RIGHT);
+            context.waitTicks(2);
+        }
+
+        // the last page is greyed out, and its tooltip says why
+        context.getInput().setCursorPos(context.computeOnClient(client -> client.getWindow().getScreenWidth() / 2.0), 75);
+        context.waitTicks(20);
+        picture("config-unavailable");
+        context.getInput().setCursorPos(0, 0);
+
+        context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        openConfigScreen();
+        firstSetting();
+        context.waitTicks(2);
+        picture("config-focus");
+        context.getInput().pressKey(InputConstants.KEY_RETURN);
+        context.waitTicks(2);
+        picture("config-changed");
+        check("nothing changes before Done", VibrancySettings.enabled, "");
+        context.clickScreenButton("gui.done");
+        context.waitTicks(2);
+        check("the mod can be switched off", !VibrancySettings.enabled && read(file).contains("\"general.modEnabled\": false"), read(file));
+
+        openConfigScreen();
+        context.clickScreenButton("config.vibrancy.reset_all");
+        context.clickScreenButton("gui.done");
+        context.waitTicks(2);
+        check("everything can be reset", VibrancySettings.enabled && !read(file).contains("general"), read(file));
+
+        openConfigScreen();
+        firstSetting();
+        context.getInput().pressKey(InputConstants.KEY_RETURN);
+        context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        context.waitTicks(2);
+        check("Escape changes nothing", VibrancySettings.enabled && context.computeOnClient(client -> client.gui.screen() == null), read(file));
+
+        openConfigScreen();
+        context.getInput().pressKey(InputConstants.KEY_RIGHT);
+        firstSetting();
+        context.getInput().pressKey(InputConstants.KEY_DOWN);
+        context.getInput().pressKey(InputConstants.KEY_RETURN);
+        context.getInput().pressKey(InputConstants.KEY_RIGHT);
+        context.getInput().pressKey(InputConstants.KEY_RIGHT);
+        context.waitTicks(2);
+        picture("config-slider");
+        context.clickScreenButton("gui.done");
+        context.waitTicks(2);
+        check("a slider moves in steps", VibrancySettings.raytracedLightBrightness == 1.1f, VibrancySettings.raytracedLightBrightness + " " + read(file));
+        VibrancySettings.raytracedLightBrightness = 1;
+
+        if (FabricLoader.getInstance().isModLoaded("modmenu")) {
+            context.setScreen(() -> ModMenu.getConfigScreen("vibrancy_vulkanized", null));
+            check("Mod Menu opens the screen", context.computeOnClient(client -> client.gui.screen() instanceof VibrancyConfigScreen), "");
+            context.setScreen(() -> null);
+        }
+    }
+
+    private void openConfigScreen() {
+        context.getInput().pressKey(InputConstants.KEY_F7);
+        context.waitForScreen(VibrancyConfigScreen.class);
+        // the arrow keys change the page while the tabs have the focus
+        context.getInput().pressKey(InputConstants.KEY_TAB);
+        context.waitTicks(2);
+    }
+
+    /** Down from the tabs, past the heading. */
+    private void firstSetting() {
+        context.getInput().pressKey(InputConstants.KEY_DOWN);
+        context.getInput().pressKey(InputConstants.KEY_DOWN);
+        context.waitTicks(2);
+    }
+
+    /** Needs qa/legacy_pack and the glowing ores pack, switched on since the client was started. */
+    private void packs() {
+        clear();
+        command("time set midnight");
+        command("setblock -2 -60 6 diamond_ore");
+        command("setblock 0 -60 6 gold_ore");
+        command("setblock 3 -60 6 red_candle[candles=3,lit=true]");
+        command("setblock 4 -60 7 stone");
+        stand(0.5, -57.5, 0.5, 0, 25);
+        both("legacy-packs");
+        check("ores of an old pack glow", BlockLightType.Subtle.registry.containsKey(Blocks.DIAMOND_ORE.defaultBlockState()), BlockLightType.Subtle.registry.size());
+        check("an old file for a tag replaces the light of candles", BlockLightRenderer.INSTANCE.getTotal() == 1, BlockLightRenderer.INSTANCE.getTotal());
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file);
+        } catch (IOException problem) {
+            return problem.toString();
+        }
     }
 
     private void clear() {

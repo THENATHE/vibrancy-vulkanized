@@ -6,14 +6,14 @@
       "source": "rtx/material/entity/conduit"
     },
     {
-      "type": "minecraft:single",
-      "sprite": "minecraft:entity/bell/bell_body",
-      "resource": "minecraft:rtx/material/entity/bell/bell_body"
+      "type": "minecraft:directory",
+      "prefix": "entity/bell/",
+      "source": "rtx/material/entity/bell"
     },
     {
-      "type": "minecraft:single",
-      "sprite": "minecraft:entity/enchantment/enchanting_table_book",
-      "resource": "minecraft:rtx/material/entity/enchantment/enchanting_table_book"
+      "type": "minecraft:directory",
+      "prefix": "entity/enchantment/",
+      "source": "rtx/material/entity/enchantment"
     },
     {
       "type": "minecraft:directory",

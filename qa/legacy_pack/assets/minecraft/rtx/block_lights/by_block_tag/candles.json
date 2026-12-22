@@ -1,0 +1,6 @@
+{
+  "type": "vibrancy:raytraced_point",
+  "color": [ 0.3, 0.6, 1 ],
+  "brightness": 1,
+  "radius": 10
+}
