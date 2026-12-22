@@ -39,18 +39,27 @@ object TracedIllumination {
 
     /** Outside of render passes, after the structure for rays was brought up to date. */
     internal fun update(frame: LightFrame, sources: LightSources, isVisible: (Long) -> Boolean) {
-        light = null
-        val scene = RayTracing.illuminationScene ?: return
+        val scene = RayTracing.illuminationScene
+
+        if (scene == null) {
+            stop()
+            return
+        }
 
         try {
-            scene.updateSurfaces(BlockPos(frame.camera.intX, frame.camera.intY, frame.camera.intZ), sources, isVisible)
+            scene.updateSurfaces(BlockPos(frame.camera.intX, frame.camera.intY, frame.camera.intZ), sources, isVisible) {
+                EntityIllumination.update(frame, it)
+            }
+            EntityIllumination.texture = scene.entityLight
             light = scene.surfaceLight?.let { Light(it, scene.surfaceTable) }
         } catch (problem: Throwable) {
             RayTracing.fail(problem)
+            stop()
         }
     }
 
     fun stop() {
         light = null
+        EntityIllumination.texture = null
     }
 }

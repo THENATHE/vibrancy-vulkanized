@@ -111,14 +111,9 @@ bool gather(vec3 origin, vec3 direction, inout vec3 light) {
     return true;
 }
 
-// The light at a point of a surface, with x and y of place from 0 to 1. Of a set of total rays it sends every stride-th,
+// The light that gets to a point from the side that the frame faces. Of a set of total rays it sends every stride-th,
 // beginning with the one at first. Returns 0 in w if something covers the point.
-vec4 gatherAt(SurfaceFrame frame, vec2 place, int first, int stride, int total) {
-    // the origin of the structure moves by whole sections, which are 64 steps wide
-    vec2 shift = raySetShift(ivec3(round((frame.corner + frame.u * place.x + frame.v * place.y) * 4.0)) & 63);
-    place = clamp(place, EDGE, 1.0 - EDGE);
-
-    vec3 origin = frame.corner + frame.u * place.x + frame.v * place.y + frame.normal * RAY_OFFSET;
+vec4 gatherFrom(vec3 origin, SurfaceFrame frame, vec2 shift, int first, int stride, int total) {
     vec3 light = vec3(0.0);
     int rays = 0;
     int covered = 0;
@@ -135,4 +130,13 @@ vec4 gatherAt(SurfaceFrame frame, vec2 place, int first, int stride, int total) 
     }
 
     return float(covered) > float(rays) * COVERED_PART ? vec4(0.0) : vec4(light / float(rays - covered), 1.0);
+}
+
+// The same for a point of a surface, with x and y of place from 0 to 1
+vec4 gatherAt(SurfaceFrame frame, vec2 place, int first, int stride, int total) {
+    // the origin of the structure moves by whole sections, which are 64 steps wide
+    vec2 shift = raySetShift(ivec3(round((frame.corner + frame.u * place.x + frame.v * place.y) * 4.0)) & 63);
+    place = clamp(place, EDGE, 1.0 - EDGE);
+
+    return gatherFrom(frame.corner + frame.u * place.x + frame.v * place.y + frame.normal * RAY_OFFSET, frame, shift, first, stride, total);
 }

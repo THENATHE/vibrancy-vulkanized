@@ -30,7 +30,8 @@ import java.util.Map;
 /**
  * Smooth vanilla light and global illumination. Scenarios: ambient (scenes with both off and on), ambient-default (scenes
  * with both off, which also runs with a jar from before they existed), ambient-bench (frame times),
- * ambient-terrain (generated terrain), ambient-traced (global illumination with rays, without if they aren't available).
+ * ambient-terrain (generated terrain), ambient-traced (global illumination with rays, or
+ * without if they aren't available), ambient-traced-entities (only the entities of that).
  */
 public final class AmbientQa implements FabricClientGameTest {
     private static long frames;
@@ -89,6 +90,7 @@ public final class AmbientQa implements FabricClientGameTest {
                 case "ambient-bench" -> bench();
                 case "ambient-terrain" -> terrain();
                 case "ambient-traced" -> traced();
+                case "ambient-traced-entities" -> colouredEntities();
                 default -> {
                     smoothLight();
                     aroundCorner();
@@ -387,16 +389,21 @@ public final class AmbientQa implements FabricClientGameTest {
         triple("room");
         colouredWalls();
         triple("coloured-wall");
-        command("summon iron_golem 1.5 -60 9 {NoAI:1b,Rotation:[180f,0f]}");
-        command("summon sheep -2 -60 7.5 {NoAI:1b,Rotation:[200f,0f]}");
-        stand(0.5, -58.2, 2.5, 0, 10);
-        triple("entity");
+        colouredEntities();
         ledges();
         triple("ledges");
         sealedPair();
         tracedChanges();
         failure();
         description();
+    }
+
+    private void colouredEntities() {
+        colouredWalls();
+        command("summon iron_golem -3 -60 7.5 {NoAI:1b,Rotation:[180f,0f]}");
+        command("summon sheep 3.7 -60 5.5 {NoAI:1b,Rotation:[180f,0f]}");
+        stand(0.5, -58.2, 1.5, 0, 14);
+        triple("entity");
     }
 
     private void triple(String name) {

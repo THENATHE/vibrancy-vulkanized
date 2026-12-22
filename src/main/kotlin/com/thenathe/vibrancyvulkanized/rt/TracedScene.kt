@@ -84,19 +84,26 @@ internal class TracedScene(private val device: VulkanDevice, val hasSurfaces: Bo
         return false
     }
 
-    /** Sends the rays of this frame for global illumination. After [update]. */
-    fun updateSurfaces(camera: BlockPos, sources: LightSources, isVisible: (Long) -> Boolean) {
+    /**
+     * Sends the rays of this frame for global illumination, after [update]. With [lightEntities] the caller can ask for the
+     * light on entities as well.
+     */
+    fun updateSurfaces(camera: BlockPos, sources: LightSources, isVisible: (Long) -> Boolean, lightEntities: (SurfaceTracer) -> Unit) {
         val surfaces = surfaces ?: return
         val tracer = tracer ?: return
 
         tracer.origin = origin
         surfaces.schedule(terrain ?: return, camera, sources, isVisible, tracer)
+        lightEntities(tracer)
         tracer.draw(structures, sources, surfaces.tableAddress)
     }
 
     /** The light on surfaces and where the table is that finds it. Null as long as there is none. */
     val surfaceLight: GpuTextureView?
         get() = tracer?.view.takeIf { surfaces != null }
+
+    val entityLight: GpuTextureView?
+        get() = tracer?.entityView
 
     val surfaceTable: Long
         get() = surfaces?.tableAddress ?: 0L

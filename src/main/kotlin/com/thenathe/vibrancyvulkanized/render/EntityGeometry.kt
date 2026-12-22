@@ -53,6 +53,9 @@ object EntityGeometry {
         @JvmField
         val isVisible: Boolean,
         internal val canCastTint: Boolean,
+        /** Null for block entities. */
+        @JvmField
+        val entityId: Int?,
         internal val submit: (PoseStack, SubmitNodeStorage) -> Unit
     ) {
         var draws: List<Draw> = listOf()
@@ -132,19 +135,20 @@ object EntityGeometry {
 
     /**
      * Takes over what the game extracted, and adds what is close enough to cast a shadow into view but isn't on screen
-     * itself. [reach] tells for a box if any light that casts entity shadows could reach it.
+     * itself. [reach] tells for a box if any light that casts entity shadows could reach it. Entities on screen that are
+     * closer than [litDistance] are wanted anyway.
      */
-    fun extract(camera: Vec3, searchDistance: Int, reach: (AABB) -> Boolean) {
+    fun extract(camera: Vec3, searchDistance: Int, litDistance: Int, reach: (AABB) -> Boolean) {
         entries = listOf()
 
-        if (searchDistance <= 0) {
+        if (searchDistance <= 0 && litDistance <= 0) {
             return
         }
 
         val found = ArrayList<Entry>()
 
         if (VibrancySettings.entityShadowsEnabled) {
-            extractEntities(camera, searchDistance, reach, found)
+            extractEntities(camera, searchDistance, litDistance, reach, found)
         }
 
         if (VibrancySettings.blockEntityShadowsEnabled) {
@@ -154,7 +158,7 @@ object EntityGeometry {
         entries = if (found.size <= MAX_ENTRIES) found else found.sortedBy { it.bounds.distanceToSqr(camera) }.take(MAX_ENTRIES)
     }
 
-    private fun extractEntities(camera: Vec3, searchDistance: Int, reach: (AABB) -> Boolean, output: MutableList<Entry>) {
+    private fun extractEntities(camera: Vec3, searchDistance: Int, litDistance: Int, reach: (AABB) -> Boolean, output: MutableList<Entry>) {
         val minecraft = Minecraft.getInstance()
         val level = minecraft.level ?: return
         val levelState = minecraft.gameRenderer.gameRenderState().levelRenderState
@@ -172,12 +176,12 @@ object EntityGeometry {
                 state.z + halfWidth
             )
 
-            if (!reach(bounds)) {
+            if (!reach(bounds) && !(isVisible && bounds.distanceToSqr(camera) <= litDistance * litDistance)) {
                 return
             }
 
             // skins are drawn as translucent too, but hardly ever are
-            output.add(Entry(bounds, isVisible, state !is AvatarRenderState) { poseStack, storage ->
+            output.add(Entry(bounds, isVisible, state !is AvatarRenderState, state.getData(Vibrancy.entityIdRenderStateKey)) { poseStack, storage ->
                 dispatcher.submit(state, levelState.cameraRenderState, state.x - camera.x, state.y - camera.y, state.z - camera.z, poseStack, storage)
             })
         }
@@ -215,7 +219,7 @@ object EntityGeometry {
                 return
             }
 
-            output.add(Entry(bounds, isVisible, true) { poseStack, storage ->
+            output.add(Entry(bounds, isVisible, true, null) { poseStack, storage ->
                 poseStack.pushPose()
                 poseStack.translate(pos.x - camera.x, pos.y - camera.y, pos.z - camera.z)
                 dispatcher.submit(state, poseStack, storage, levelState.cameraRenderState)

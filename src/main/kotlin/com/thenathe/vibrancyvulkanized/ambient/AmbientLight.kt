@@ -45,7 +45,7 @@ object AmbientLight {
     private const val BOUNCE_END = RADIUS * 16f
     private const val FADE_LENGTH = 16f
     /** Bounced light is weak next to the game's own. This makes up for that. */
-    private const val BOUNCE_GAIN = 4.5f
+    const val BOUNCE_GAIN = 4.5f
 
     /**
      * What the sun adds is small only because the game already draws lit ground at full brightness, but that brightness
@@ -525,10 +525,12 @@ object AmbientLight {
 
     /**
      * The light coordinates of something that isn't terrain, from the same volume. [coords] is what the game gives it, which
-     * is kept where nothing is known. Bounced light has no colour here, it only makes things brighter.
+     * is kept where nothing is known. Bounced light has no colour here, it only makes things brighter. [bounceShare] is how
+     * much of it to add.
      */
     @JvmStatic
-    fun lightCoords(x: Double, y: Double, z: Double, coords: Int): Int {
+    @JvmOverloads
+    fun lightCoords(x: Double, y: Double, z: Double, coords: Int, bounceShare: Float = 1f): Int {
         if (!isSmooth && !hasBounce) {
             return coords
         }
@@ -561,7 +563,7 @@ object AmbientLight {
             section.bounce?.let { bounce ->
                 if (AmbientSampler.sampleNearSurface(bounce, localX, localY, localZ, sampled)) {
                     val brightness = (sampled[0] * 0.3f + sampled[1] * 0.59f + sampled[2] * 0.11f) *
-                        AmbientSolver.MAX_BOUNCE * BOUNCE_GAIN * VibrancySettings.globalIlluminationStrength * section.strength
+                        AmbientSolver.MAX_BOUNCE * BOUNCE_GAIN * VibrancySettings.globalIlluminationStrength * section.strength * bounceShare
                     block = AmbientSampler.addBrightness(block / 240f, brightness) * 240f
                 }
             }

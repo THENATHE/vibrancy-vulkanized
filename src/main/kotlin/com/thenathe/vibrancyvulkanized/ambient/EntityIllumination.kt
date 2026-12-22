@@ -1,0 +1,122 @@
+package com.thenathe.vibrancyvulkanized.ambient
+
+import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.renderpearl.api.commands.RenderPass
+import com.mojang.renderpearl.api.textures.FilterMode
+import com.mojang.renderpearl.api.textures.GpuTextureView
+import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.render.EntityGeometry
+import com.thenathe.vibrancyvulkanized.render.LightFrame
+import com.thenathe.vibrancyvulkanized.render.LightPipelines
+import com.thenathe.vibrancyvulkanized.render.PushConstants
+import com.thenathe.vibrancyvulkanized.rt.SurfaceTracer
+import it.unimi.dsi.fastutil.ints.IntArrayList
+import net.minecraft.client.Minecraft
+import net.minecraft.world.phys.Vec3
+import kotlin.math.exp
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * Bounced light in colour on mobs and other entities near the camera, as a part of [TracedIllumination]. Rays bring back the
+ * light around the middle of each, and every face gets what comes from the side it looks to. Without this, and further away,
+ * bounced light only makes entities brighter, see [AmbientLight.lightCoords].
+ */
+object EntityIllumination {
+    /** Blocks from the camera at which it has faded out. */
+    const val DISTANCE = 32
+    private const val FADE_LENGTH = 8f
+    /** How fast light follows an entity that moves, as a part of the difference per second. */
+    private const val FOLLOW_SPEED = 12f
+
+    private class Slot(val row: Int) {
+        var isUsed = true
+    }
+
+    private val slots = HashMap<Int, Slot>()
+    private val freeRows = IntArrayList(IntArray(SurfaceTracer.MAX_ENTITIES) { SurfaceTracer.MAX_ENTITIES - 1 - it })
+    private var camera = Vec3.ZERO
+    private var lastFrame = 0L
+
+    /** Null while entities only get brighter. */
+    internal var texture: GpuTextureView? = null
+        set(value) {
+            field = value
+
+            if (value == null) {
+                slots.values.forEach { freeRows.add(it.row) }
+                slots.clear()
+            }
+        }
+
+    /** Models are only there to be drawn again while they cast shadows. */
+    val isActive: Boolean
+        get() = texture != null && VibrancySettings.entityShadowsEnabled
+
+    /** How much of an entity's bounced light comes from here. */
+    @JvmStatic
+    fun strengthAt(x: Double, y: Double, z: Double): Float =
+        if (isActive) ((DISTANCE - sqrt(camera.distanceToSqr(x, y, z)).toFloat()) / FADE_LENGTH).coerceIn(0f, 1f) else 0f
+
+    internal fun update(frame: LightFrame, tracer: SurfaceTracer) {
+        camera = Vec3(frame.camera.x, frame.camera.y, frame.camera.z)
+        val now = System.nanoTime()
+        val seconds = min((now - lastFrame) / 1e9f, 0.1f)
+        lastFrame = now
+
+        slots.values.forEach { it.isUsed = false }
+
+        for (entity in EntityGeometry.entries) {
+            val id = entity.entityId ?: continue
+            val center = entity.bounds.center
+
+            if (!entity.isVisible || entity.draws.isEmpty() || strengthAt(center.x, center.y, center.z) <= 0f) {
+                continue
+            }
+
+            val known = slots[id]
+            val slot = known ?: if (freeRows.isEmpty) continue else Slot(freeRows.popInt()).also { slots[id] = it }
+            slot.isUsed = true
+            tracer.lightEntity(center.x, center.y, center.z, slot.row, if (known == null) 1f else 1 - exp(-seconds * FOLLOW_SPEED))
+        }
+
+        slots.values.filterNot { it.isUsed }.forEach { freeRows.add(it.row) }
+        slots.values.removeIf { !it.isUsed }
+    }
+
+    fun render(pass: RenderPass, translucent: Boolean) {
+        val texture = texture
+
+        if (texture == null || !isActive) {
+            return
+        }
+
+        val nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
+        val linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
+
+        for (entity in EntityGeometry.entries) {
+            val slot = slots[entity.entityId ?: continue]
+            val center = entity.bounds.center
+
+            if (slot == null || !entity.isVisible || !entity.hasDraws(translucent)) {
+                continue
+            }
+
+            val strength = AmbientLight.BOUNCE_GAIN * VibrancySettings.globalIlluminationStrength * strengthAt(center.x, center.y, center.z)
+
+            for (draw in entity.draws) {
+                // without a light level there is no telling how bright it is already
+                if (draw.isTranslucent != translucent || !draw.format.contains("UV2") || !LightPipelines.use(pass, LightPipelines.entityIllumination(draw.format, translucent))) {
+                    continue
+                }
+
+                pass.setUniform("u_LightTex", Minecraft.getInstance().gameRenderer.lightmap(), linear)
+                pass.setUniform("u_EntityLightTex", texture, nearest)
+                PushConstants.begin()
+                    .vec4(slot.row.toFloat(), strength, 0f, 0f)
+                    .push(pass)
+                draw.draw(pass)
+            }
+        }
+    }
+}

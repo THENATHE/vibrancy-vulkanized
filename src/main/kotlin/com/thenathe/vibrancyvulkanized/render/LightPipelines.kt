@@ -27,12 +27,16 @@ object LightPipelines {
     private val blockTexture: BindGroupLayout = BindGroupLayout.builder().withUniform("u_BlockTex", UniformType.COMBINED_IMAGE_SAMPLER).build()
     private val materialTexture: BindGroupLayout = BindGroupLayout.builder().withUniform("u_MaterialTex", UniformType.COMBINED_IMAGE_SAMPLER).build()
     private val lightTexture: BindGroupLayout = BindGroupLayout.builder().withUniform("u_LightTex", UniformType.COMBINED_IMAGE_SAMPLER).build()
+    private val entityLightTexture: BindGroupLayout = BindGroupLayout.builder().withUniform("u_EntityLightTex", UniformType.COMBINED_IMAGE_SAMPLER).build()
     private val sodiumGlobals: BindGroupLayout = BindGroupLayout.builder().withUniform("u_Globals", UniformType.UNIFORM_BUFFER).build()
 
     private val sectionTimes: BindGroupLayout = BindGroupLayout.builder().withUniform("u_SectionTimeInfo", UniformType.TEXEL_BUFFER, GpuFormat.R32_SINT).build()
 
     // drawn on top of geometry that is already there, the bias makes up for rounding differences
     private val lightDepth = DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f)
+    // For light that comes from everywhere. It would add up where a face lies barely behind another, such as along the edges
+    // of a model, so this only allows for as much as rounding makes out.
+    private val evenLightDepth = DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 0f, 8f)
     private val additive = ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE))
 
     // Brightens what is there without going past white. Sky light covers most of the screen, and pale blocks in the sun would
@@ -156,6 +160,18 @@ object LightPipelines {
             withCull(format == null)
             withColorTargetState(screen)
             withPushConstantSize(PushConstants.MAT4 + 3 * PushConstants.VEC4)
+        }
+
+    /** Bounced light in colour. There is no terrain version, that has it in its own shader. */
+    fun entityIllumination(format: VertexFormat, translucent: Boolean) =
+        getOrCreate("entity_illumination/render", surfaceVariant("default", translucent), format) {
+            onSurface(translucent)
+            withDepthStencilState(evenLightDepth)
+            withBindGroupLayout(lightTexture)
+            withBindGroupLayout(entityLightTexture)
+            withCull(false)
+            withColorTargetState(additive)
+            withPushConstantSize(PushConstants.VEC4)
         }
 
     fun skyLightShadowMap(writeColor: Boolean, format: VertexFormat? = null) =

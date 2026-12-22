@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.textures.FilterMode
 import com.mojang.renderpearl.api.textures.GpuTextureView
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.ambient.AmbientLight
+import com.thenathe.vibrancyvulkanized.ambient.EntityIllumination
 import com.thenathe.vibrancyvulkanized.config.VibrancyConfig
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
@@ -222,7 +223,7 @@ object Vibrancy : ClientModInitializer {
         val skyDistance = if (SkyLight.isRendered) VibrancySettings.skyLightEntityShadowDistance else 0
         val blockLightDistance = if (BlockLightRenderer.visible.isEmpty()) 0 else VibrancySettings.entityShadowDistance + RaytracedLight.MAX_LIGHT_RADIUS
 
-        EntityGeometry.extract(camera, max(skyDistance, blockLightDistance)) {
+        EntityGeometry.extract(camera, max(skyDistance, blockLightDistance), if (EntityIllumination.isActive) EntityIllumination.DISTANCE else 0) {
             it.distanceToSqr(camera) <= skyDistance * skyDistance || BlockLightRenderer.reaches(it)
         }
     }
@@ -283,6 +284,7 @@ object Vibrancy : ClientModInitializer {
         bindSodiumUniforms(pass)
         BlockLightRenderer.renderEntities(pass, frame, translucent)
         SkyLight.renderEntities(pass, frame, translucent)
+        EntityIllumination.render(pass, translucent)
     }
 
     /**

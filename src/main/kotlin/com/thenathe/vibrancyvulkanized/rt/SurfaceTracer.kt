@@ -23,6 +23,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
+import net.minecraft.util.Mth
 import net.typho.vibrancy.Vibrancy
 import org.joml.Vector4f
 import org.lwjgl.system.MemoryUtil
@@ -62,6 +63,11 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         private const val JOB_INTS = 12
         private const val LAMP_FLOATS = 8
         const val NO_LAMPS = 0
+
+        /** One row for each entity, with a texel for each side. */
+        private const val ENTITY_WIDTH = 8
+        const val MAX_ENTITIES = 256
+        private const val RAYS_PER_ENTITY_SIDE = 64
 
         private val lightLayout = RenderPassLayout.simple("Vibrancy surface light", GpuFormat.RGBA16_FLOAT, GpuFormat.RGBA8_UNORM)
         private val floatLayout = RenderPassLayout.simple("Vibrancy surfaces", GpuFormat.RGBA16_FLOAT)
@@ -124,6 +130,12 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
             gather()
             withColorTargetState(blend)
         }
+        private val entityPipeline = pipeline("entity", "", gatherTextures) {
+            withShaderDefine("ENTITY_WIDTH", ENTITY_WIDTH)
+            withShaderDefine("TARGET_WIDTH", ENTITY_WIDTH)
+            withShaderDefine("TARGET_HEIGHT", MAX_ENTITIES)
+            withColorTargetState(blend)
+        }
         private val filterPipeline = pipeline("filter", "/replace", textures("u_GatheredTex")) {
             pages()
             withShaderDefine("FILTER")
@@ -170,11 +182,26 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
             get() = data.size / JOB_INTS
 
         fun add(section: SectionPos, surface: SectionSurfaces.Surface, round: Int, index: Int, surfaces: Long, lamps: Int, weight: Float, rays: Int) {
-            data.add(section.minBlockX() - origin.x + (surface.cell and 15))
-            data.add(section.minBlockY() - origin.y + (surface.cell shr 8))
-            data.add(section.minBlockZ() - origin.z + (surface.cell shr 4 and 15))
-            data.add(surface.side or (surface.depth shl 8) or (round shl 16))
-            data.add(surface.page)
+            add(
+                section.minBlockX() - origin.x + (surface.cell and 15),
+                section.minBlockY() - origin.y + (surface.cell shr 8),
+                section.minBlockZ() - origin.z + (surface.cell shr 4 and 15),
+                surface.side or (surface.depth shl 8) or (round shl 16),
+                surface.page,
+                index,
+                surfaces,
+                lamps,
+                weight,
+                rays
+            )
+        }
+
+        fun add(x: Int, y: Int, z: Int, place: Int, page: Int, index: Int, surfaces: Long, lamps: Int, weight: Float, rays: Int) {
+            data.add(x)
+            data.add(y)
+            data.add(z)
+            data.add(place)
+            data.add(page)
             data.add(index)
             data.add(surfaces.toInt())
             data.add((surfaces ushr 32).toInt())
@@ -192,16 +219,19 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
     private val radiance = List(TracedSurfaces.BOUNCES) { Target("Light from surfaces $it", GpuFormat.RGBA16_FLOAT, SINGLE_WIDTH, SINGLE_HEIGHT) }
     private val filtered = Target("Bounced light to draw", GpuFormat.RGBA16_FLOAT, ATLAS_SIZE, ATLAS_SIZE)
 
+    private val entities = Target("Bounced light on entities", GpuFormat.RGBA16_FLOAT, ENTITY_WIDTH, MAX_ENTITIES)
+
     private val lit = Jobs()
     private val bounced = List(TracedSurfaces.BOUNCES) { Jobs() }
     private val gatheredFirst = Jobs()
     private val gatheredMore = Jobs()
     private val replaced = Jobs()
     private val faded = Jobs()
+    private val entitySides = Jobs()
     private val lampData = FloatArrayList()
 
     private val targets
-        get() = listOf(gathered, direct, albedo, filtered) + radiance
+        get() = listOf(gathered, direct, albedo, filtered, entities) + radiance
 
     /** The light on surfaces that the terrain shader reads. */
     val view: GpuTextureView
@@ -287,9 +317,25 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
         }
     }
 
+    /** The light on entities, with a row for each and a column for each side in the game's order. */
+    val entityView: GpuTextureView
+        get() = entities.view
+
+    /** Asks for the light around a point, which counts [weight] next to what is in the [row] already. */
+    fun lightEntity(x: Double, y: Double, z: Double, row: Int, weight: Float) {
+        val blockX = Mth.floor(x)
+        val blockY = Mth.floor(y)
+        val blockZ = Mth.floor(z)
+        val rest = ((x - blockX) * 1024).toInt() or (((y - blockY) * 1024).toInt() shl 10) or (((z - blockZ) * 1024).toInt() shl 20)
+
+        for (side in 0 until 6) {
+            entitySides.add(blockX - origin.x, blockY - origin.y, blockZ - origin.z, side, row * ENTITY_WIDTH + side, rest, 0L, 0, weight, RAYS_PER_ENTITY_SIDE)
+        }
+    }
+
     /** Draws all that was asked for since the last time. [litSections] is the address of the table that finds surfaces. */
     fun draw(structures: AccelerationStructures, sources: LightSources, litSections: Long) {
-        val jobs = listOf(lit) + bounced + listOf(gatheredFirst, gatheredMore, replaced, faded)
+        val jobs = listOf(lit) + bounced + listOf(gatheredFirst, gatheredMore, replaced, faded, entitySides)
         val total = jobs.sumOf { it.count }
 
         if (total == 0) {
@@ -363,6 +409,15 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
                 pass.setUniform("u_RadianceTex", radiance.last().view, nearest)
                 draw(pass, gatherPipeline, gatheredFirst)
                 draw(pass, gatherMorePipeline, gatheredMore)
+            }
+        }
+
+        // while the structure is empty there is nothing to get light from either
+        if (entitySides.count > 0 && structures.sceneAddress() != 0L) {
+            pass("Bounced light on entities", floatLayout, entities) { pass ->
+                pass.setUniform("u_TransmissionTex", transmission, nearest)
+                pass.setUniform("u_RadianceTex", radiance.last().view, nearest)
+                draw(pass, entityPipeline, entitySides)
             }
         }
 
