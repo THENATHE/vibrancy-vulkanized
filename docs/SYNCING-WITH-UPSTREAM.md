@@ -10,7 +10,7 @@ How the repository relates to the original one, and how to look at or bring in n
 | Remote `upstream` | https://github.com/TheTypholorian/vibrancy, read only. Its push address is `DISABLED-never-push-to-upstream`, so a push fails. |
 | Tag `upstream-v6-base-2026-12-21` | `b71936c5`, the commit the fork started from |
 | Tag `upstream-4.3.8-reference` | `2429b5dc`, the end of upstream's `1.21` branch |
-| Commit `b8ea42a3` | The closest match to the published 4.3.8 jar. Not tagged. See [UPSTREAM-COMPARISON.md](UPSTREAM-COMPARISON.md). |
+| Tag `upstream-4.3.8-release` | `b8ea42a3`, the closest match to the published 4.3.8 jar. See [UPSTREAM-COMPARISON.md](UPSTREAM-COMPARISON.md). |
 
 In a new clone, add the remote and disable pushing before anything else:
 

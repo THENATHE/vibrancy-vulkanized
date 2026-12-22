@@ -11,6 +11,7 @@ Start with the row that matches what you need.
 | [ADOPTION-PLAN.md](ADOPTION-PLAN.md) | Faults found in v6, features to bring from 4.3.8, and the decisions made about them. |
 | [OPTIMIZATION-OPPORTUNITIES.md](OPTIMIZATION-OPPORTUNITIES.md) | Where v6 does unnecessary work and what to do instead, with the state of each item in this fork. |
 | [KNOWN-ISSUES.md](KNOWN-ISSUES.md) | What is known to be wrong or missing, such as effects that are not available beside LiteLights. |
+| [CHANGELOG.md](../CHANGELOG.md) | What each version brought, in short. |
 | `changes/` | One detailed record per area of work, listed in CHANGES-FROM-UPSTREAM. |
 | [RT-DESIGN.md](RT-DESIGN.md) | How hardware ray tracing works, what it costs, and what to expect on other graphics cards. The changes made for it are in [changes/hardware-ray-tracing.md](changes/hardware-ray-tracing.md). |
 | [changes/performance-sweep.md](changes/performance-sweep.md) | What the performance pass before the first release changed, with timings before and after. |

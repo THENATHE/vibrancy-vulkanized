@@ -16,7 +16,7 @@ Details live in one file per area under `docs/changes/`. This page lists the are
 | Less work per frame for entities, lights and terrain | [`changes/performance-sweep.md`](changes/performance-sweep.md) | Written |
 | Bounced light and smooth light in the air, with and without ray tracing | [`changes/ambient-light.md`](changes/ambient-light.md) | Written |
 | Faults fixed before the first release | [`changes/bug-sweep.md`](changes/bug-sweep.md) | Written |
-| Documentation | This folder, plus `README.md` and `CREDITS.md` in the repository root | First version written |
+| Documentation | This folder, plus `README.md`, `CHANGELOG.md` and `CREDITS.md` in the repository root. The pictures in `images/` come from the scenario `readme` and `qa/readme_images.py` | Written |
 
 Add a row here when a new area starts.
 
@@ -29,6 +29,7 @@ Add a row here when a new area starts.
 | Asset namespace | `vibrancy` | Unchanged |
 | Upstream's code | `net.typho.vibrancy` | Same package, so files still line up |
 | New subsystems | | `com.thenathe.vibrancyvulkanized` |
+| Icon | Vibrancy's | Its own, drawn by `qa/make_icon.py`. Upstream's banner and title stay in the repository and are not used |
 | Licence | MIT | MIT, both copyright notices kept |
 
 These are the agreed rules. The area records say when each was put into the code.

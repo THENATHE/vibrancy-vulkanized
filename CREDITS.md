@@ -11,7 +11,7 @@ The hard part of this mod is his. In particular:
 - the software ray tracer of the 4.x versions, which traces shadows to the texel in a fragment shader;
 - subtle lights, entity shadows, tinted light through coloured blocks, specular reflections, and sun and moon shadows;
 - the light data for the game's blocks, and hundreds of hand-prepared material, reflection and transmission textures;
-- the artwork in this repository;
+- the artwork he made for Vibrancy: `banner.png`, `banner_with_title.png`, `title.png` and `icon_downscaled.png` in this repository, and the pictures in `resource_packs/glowing_ores`;
 - Big Shot Lib, the rendering library behind the 4.x versions, whose fog handling is a reference for this fork.
 
 His public repository, with its full history and experimental branches, made it possible to understand not only how things work but why they changed.
@@ -29,6 +29,8 @@ The original author is not involved in this fork and has not endorsed it. Its fa
 ## Fork
 
 Vibrancy: Vulkanized is maintained by THENATHE. Fork changes are also under the MIT licence.
+
+The fork has its own icon, `src/main/resources/icon.png`, drawn by `qa/make_icon.py`. The pictures in `docs/images` were taken with the fork in its own test scenes. Both are under the MIT licence as well. The game in the pictures, with its textures, is Mojang's.
 
 ## Projects the mod depends on
 
