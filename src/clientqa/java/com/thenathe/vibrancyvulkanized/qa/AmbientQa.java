@@ -692,7 +692,7 @@ public final class AmbientQa implements FabricClientGameTest {
                     command("tick unfreeze");
                     command("gamerule advance_time true");
                     cost("30 seconds of daylight, " + mode + " 0", () -> context.waitTicks(600));
-                    checks.put("after daylight, " + mode, context.computeOnClient(client -> client.level.getGameTime() + " " + SkyLight.INSTANCE.getLightDirection() + " " + RayTracing.describe()));
+                    checks.put("after daylight, " + mode, context.computeOnClient(client -> client.level.getGameTime() + " " + SkyLight.getLightDirection() + " " + RayTracing.describe()));
                     command("gamerule advance_time false");
                     command("tick freeze");
                     command("time set 2500");
