@@ -216,7 +216,7 @@ public class ProfileSummary {
         String type = stack.getFirst().getMethod().getType().getName();
         String method = stack.getFirst().getMethod().getName();
 
-        if (method.equals("valueOf") && type.startsWith("java.lang.") || type.startsWith("kotlin.jvm.internal.Ref")) {
+        if (method.equals("valueOf") && type.startsWith("java.lang.")) {
             return "boxing";
         }
 
@@ -238,10 +238,6 @@ public class ProfileSummary {
 
         if (isMod(stack.getFirst())) {
             return "the mod's own code";
-        }
-
-        if (type.startsWith("kotlin.")) {
-            return "Kotlin's library";
         }
 
         if (type.startsWith("java.util.") || type.startsWith("it.unimi.")) {
@@ -268,17 +264,13 @@ public class ProfileSummary {
             return "lambdas";
         }
 
-        if (type.startsWith("kotlin.")) {
-            return "Kotlin's own types";
-        }
-
         if (type.equals("java.lang.String") || type.equals("[B")) {
             return "text";
         }
 
         // the first frame that isn't a library is the one that wanted it
         String owner = stack.stream().map(frame -> frame.getMethod().getType().getName())
-                .filter(name -> !name.startsWith("java.") && !name.startsWith("jdk.") && !name.startsWith("kotlin.") && !name.startsWith("it.unimi."))
+                .filter(name -> !name.startsWith("java.") && !name.startsWith("jdk.") && !name.startsWith("it.unimi."))
                 .findFirst().orElse("");
         boolean isByMod = owner.startsWith("com.thenathe.") || owner.startsWith("net.typho.");
 
