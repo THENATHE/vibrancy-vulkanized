@@ -86,6 +86,15 @@ object VibrancySettings {
      */
     @JvmField
     var hardwareRayTracing = false
+    /** The nearest lights are ray traced, on screen or not, up to this many. All others use their shadow maps. */
+    @JvmField
+    var maxRayTracedLights = 32
+    /** How far from the camera, in blocks, lights are ray traced. */
+    @JvmField
+    var rayTracedLightDistance = 48
+    /** Only sends rays where a light's shadow map leaves open whether a point is lit. */
+    @JvmField
+    var raysOnlyAtShadowEdges = true
     /** Reserved, entity shadows always come from shadow maps so far. */
     @JvmField
     var entityShadowMethod = EntityShadowMethod.SHADOW_MAPS

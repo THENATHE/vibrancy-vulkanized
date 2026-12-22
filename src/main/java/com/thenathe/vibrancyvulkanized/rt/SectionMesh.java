@@ -2,13 +2,18 @@ package com.thenathe.vibrancyvulkanized.rt;
 
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.SectionBufferBuilder;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.system.MemoryUtil;
 
 /**
  * One chunk section's quads in the form the acceleration structure is built from and the shader reads: opaque quads
- * first, so they can be built as geometry that needs no texture lookups.
+ * first, so they can be built as geometry that needs no texture lookups and has no shading data.
  *
  * <p>Corners are 16-bit normalised integers, the smallest format every ray tracing device accepts, in steps of 1/1024
  * block around the section's centre. Sixteenths of a block are therefore exact and neighbouring sections meet without gaps.
@@ -22,8 +27,10 @@ final class SectionMesh {
     /** Turns a normalised coordinate back into blocks. */
     static final float SCALE = 32767.0F / 1024.0F;
 
+    /** Half of the 1/15 block that packed positions are rounded to, and a little more. */
+    private static final float MAX_OFFSET_ERROR = 0.04F;
+
     /** What the shader does when a ray meets the quad, the same numbers as in ray_query_term.glsl. */
-    static final int KIND_OPAQUE = 0;
     static final int KIND_CUTOUT = 1;
     static final int KIND_TRANSLUCENT = 2;
 
@@ -37,7 +44,7 @@ final class SectionMesh {
         this.otherQuads = otherQuads;
         if (quads() > 0) {
             positions = MemoryUtil.nmemAllocChecked((long) quads() * POSITION_BYTES_PER_QUAD);
-            shading = MemoryUtil.nmemAllocChecked((long) quads() * SHADING_BYTES_PER_QUAD);
+            shading = MemoryUtil.nmemAllocChecked((long) Math.max(otherQuads, 1) * SHADING_BYTES_PER_QUAD);
         }
     }
 
@@ -60,15 +67,28 @@ final class SectionMesh {
         shading = 0;
     }
 
-    static SectionMesh decode(Map<ChunkSectionLayer, MeshData> layers) {
-        int opaque = quadCount(layers.get(ChunkSectionLayer.SOLID));
+    /** {@code blocks} and the section's {@code origin} are where the quads were made from. */
+    static SectionMesh decode(Map<ChunkSectionLayer, MeshData> layers, BlockGetter blocks, BlockPos origin) {
+        OpaqueQuads opaque = new OpaqueQuads();
+        read(layers.get(ChunkSectionLayer.SOLID), ChunkSectionLayer.SOLID, blocks, origin, (quad, corners, uvs, tint) -> opaque.add(corners));
+        List<float[]> joined = opaque.join();
+
         int cutout = quadCount(layers.get(ChunkSectionLayer.CUTOUT));
         int translucent = quadCount(layers.get(ChunkSectionLayer.TRANSLUCENT));
-        SectionMesh mesh = new SectionMesh(opaque, cutout + translucent);
-        mesh.append(layers.get(ChunkSectionLayer.SOLID), ChunkSectionLayer.SOLID, KIND_OPAQUE, 0);
-        mesh.append(layers.get(ChunkSectionLayer.CUTOUT), ChunkSectionLayer.CUTOUT, KIND_CUTOUT, opaque);
-        mesh.append(layers.get(ChunkSectionLayer.TRANSLUCENT), ChunkSectionLayer.TRANSLUCENT, KIND_TRANSLUCENT, opaque + cutout);
+        SectionMesh mesh = new SectionMesh(joined.size(), cutout + translucent);
+        for (int quad = 0; quad < joined.size(); quad++) {
+            mesh.writePosition(quad, joined.get(quad));
+        }
+        read(layers.get(ChunkSectionLayer.CUTOUT), ChunkSectionLayer.CUTOUT, blocks, origin,
+                (quad, corners, uvs, tint) -> mesh.writeOther(quad, corners, uvs, tint, KIND_CUTOUT));
+        read(layers.get(ChunkSectionLayer.TRANSLUCENT), ChunkSectionLayer.TRANSLUCENT, blocks, origin,
+                (quad, corners, uvs, tint) -> mesh.writeOther(cutout + quad, corners, uvs, tint, KIND_TRANSLUCENT));
         return mesh;
+    }
+
+    /** Gets the same arrays every time. */
+    private interface QuadReader {
+        void accept(int quad, float[] corners, float[] uvs, int tint);
     }
 
     static SectionMesh empty() {
@@ -84,7 +104,7 @@ final class SectionMesh {
      * followed by the model quads those records share. {@code MeshData.decodeQuadCentroidsFromPerFaceData} is the
      * game's own reader of the same data.
      */
-    private void append(MeshData data, ChunkSectionLayer layer, int kind, int firstQuad) {
+    private static void read(MeshData data, ChunkSectionLayer layer, BlockGetter blocks, BlockPos origin, QuadReader reader) {
         if (data == null) {
             return;
         }
@@ -95,12 +115,31 @@ final class SectionMesh {
         long modelQuads = faces + (long) quads * faceSize;
         float[] corners = new float[12];
         float[] uvs = new float[8];
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int quad = 0; quad < quads; quad++) {
             long face = faces + (long) quad * faceSize;
             int packedPosition = MemoryUtil.memGetInt(face);
             float x = SectionBufferBuilder.unpackPositionChannel(packedPosition);
             float y = SectionBufferBuilder.unpackPositionChannel(packedPosition >> 8);
             float z = SectionBufferBuilder.unpackPositionChannel(packedPosition >> 16);
+
+            // Plants are moved a little at random. The packed position rounds that to 1/15 block, but the terrain on screen
+            // has it exactly, and would be in the shadow of its own copy here.
+            pos.setWithOffset(origin, Math.round(x), Math.round(y), Math.round(z));
+            BlockState state = blocks.getBlockState(pos);
+            if (state.hasOffsetFunction()) {
+                Vec3 offset = state.getOffset(pos);
+                float exactX = Math.round(x) + (float) offset.x;
+                float exactY = Math.round(y) + (float) offset.y;
+                float exactZ = Math.round(z) + (float) offset.z;
+                // water in the same block stays where it is
+                if (Math.max(Math.abs(x - exactX), Math.max(Math.abs(y - exactY), Math.abs(z - exactZ))) < MAX_OFFSET_ERROR) {
+                    x = exactX;
+                    y = exactY;
+                    z = exactZ;
+                }
+            }
+
             int tint = MemoryUtil.memGetInt(face + 4) >>> 8;
             long modelQuad = modelQuads + (long) MemoryUtil.memGetInt(face + 20) * modelQuadSize;
             for (int corner = 0; corner < 4; corner++) {
@@ -111,19 +150,26 @@ final class SectionMesh {
                 uvs[corner * 2] = MemoryUtil.memGetFloat(vertex + 12);
                 uvs[corner * 2 + 1] = MemoryUtil.memGetFloat(vertex + 16);
             }
-            write(firstQuad + quad, corners, uvs, tint, kind);
+            reader.accept(quad, corners, uvs, tint);
         }
     }
 
-    void write(int quad, float[] corners, float[] uvs, int tint, int kind) {
+    void writePosition(int quad, float[] corners) {
         long position = positions + (long) quad * POSITION_BYTES_PER_QUAD;
-        long shade = shading + (long) quad * SHADING_BYTES_PER_QUAD;
         for (int corner = 0; corner < 4; corner++) {
             for (int axis = 0; axis < 3; axis++) {
                 int steps = Math.round((corners[corner * 3 + axis] - CENTRE) * 1024.0F);
                 MemoryUtil.memPutShort(position + corner * BYTES_PER_CORNER + axis * 2L, (short) Math.clamp(steps, -32767, 32767));
             }
             MemoryUtil.memPutShort(position + corner * BYTES_PER_CORNER + 6L, (short) 0);
+        }
+    }
+
+    /** {@code quad} counts from the first one that isn't opaque. */
+    void writeOther(int quad, float[] corners, float[] uvs, int tint, int kind) {
+        writePosition(opaqueQuads + quad, corners);
+        long shade = shading + (long) quad * SHADING_BYTES_PER_QUAD;
+        for (int corner = 0; corner < 4; corner++) {
             int u = Math.round(Math.clamp(uvs[corner * 2], 0.0F, 1.0F) * 65535.0F);
             int v = Math.round(Math.clamp(uvs[corner * 2 + 1], 0.0F, 1.0F) * 65535.0F);
             MemoryUtil.memPutInt(shade + corner * 4L, u | v << 16);

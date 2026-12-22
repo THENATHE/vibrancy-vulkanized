@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.LightShadowProvider
+import com.thenathe.vibrancyvulkanized.render.ShadowMapProvider
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents
 import net.minecraft.core.BlockPos
 import net.typho.vibrancy.storage.RaytracedLight
@@ -47,20 +48,20 @@ object RayTracing {
         ClientChunkEvents.CHUNK_LOAD.register { _, chunk -> active?.chunkLoaded(chunk.pos.x, chunk.pos.z) }
     }
 
-    /** Follows the setting. Null when shadow maps should be used. */
-    fun provider(): LightShadowProvider? {
+    /** Follows the setting. Null when shadow maps should be used. [maps] can answer for a ray where they leave no doubt. */
+    fun provider(maps: ShadowMapProvider): LightShadowProvider? {
         if (!VibrancySettings.hardwareRayTracing) {
             failure = null
             hasReportedUnavailable = false
             close()
         } else if (active == null && failure == null) {
-            start()
+            start(maps)
         }
 
         return active
     }
 
-    private fun start() {
+    private fun start(maps: ShadowMapProvider) {
         val reason = unavailableReason()
 
         if (reason != null) {
@@ -73,7 +74,7 @@ object RayTracing {
         }
 
         try {
-            active = RayQueryProvider(RayTracingSupport.device())
+            active = RayQueryProvider(RayTracingSupport.device(), maps)
             LOGGER.info("(Vibrancy) Ray tracing on {}", RayTracingSupport.describeDevice())
         } catch (problem: Throwable) {
             fail(problem)

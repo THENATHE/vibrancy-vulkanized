@@ -1,5 +1,5 @@
 // How much of a block light reaches a point, as a colour. Terrain shadows come from a LightShadowProvider, each supplies
-// vec3 terrainShadow(vec3 lightToFrag, vec3 normal, float radius, int flags)
+// vec3 terrainShadow(vec3 lightToFrag, vec3 normal, float radius, float brightness, int flags)
 // and picks it with the define from LightShadowProvider.shaderDefine. Entity shadows are the same for all of them.
 #include <vibrancy:shadow_map.glsl>
 
@@ -42,12 +42,13 @@ bool isBehind(sampler2D map, ShadowMapSample location, float radius) {
 #include <vibrancy:ray_query_term.glsl>
 #endif
 
-vec3 blockLightShadow(vec3 lightToFrag, vec3 normal, float radius, int flags) {
+// brightness is what the light adds to the screen where nothing is in its way.
+vec3 blockLightShadow(vec3 lightToFrag, vec3 normal, float radius, float brightness, int flags) {
     if ((flags & FLAG_ENTITIES) != 0 && isBehind(u_EntityShadowTex, locateInShadowMap(lightToFrag), radius)) {
         return vec3(0.0);
     }
 
-    vec3 light = terrainShadow(lightToFrag, normal, radius, flags);
+    vec3 light = terrainShadow(lightToFrag, normal, radius, brightness, flags);
 
     if ((flags & FLAG_ENTITY_TINT) != 0) {
         ShadowMapSample location = locateInShadowMap(lightToFrag);

@@ -225,14 +225,20 @@ class ShadowMapProvider : LightShadowProvider {
     fun isDirty(light: RaytracedLight) = maps[light]?.isDirty ?: true
 
     override fun bind(pass: RenderPass, light: RaytracedLight): Int {
-        val maps = maps.getValue(light)
+        val sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
+        pass.setUniform("u_TranslucentColorTex", (getTranslucentMap(light) ?: ShadowMap.empty).color, sampler)
+        return bindDepths(pass, light)
+    }
+
+    /** What is needed to find out where shadows are, without their colour. The light doesn't have to be ready. */
+    fun bindDepths(pass: RenderPass, light: RaytracedLight): Int {
+        val translucent = getTranslucentMap(light)
         val sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
 
-        pass.setUniform("u_ShadowTex", (maps.solid ?: ShadowMap.empty).depth, sampler)
-        pass.setUniform("u_TranslucentColorTex", (maps.translucent ?: ShadowMap.empty).color, sampler)
-        pass.setUniform("u_TranslucentDepthTex", (maps.translucent ?: ShadowMap.empty).depth, sampler)
+        pass.setUniform("u_ShadowTex", (getSolidMap(light) ?: ShadowMap.empty).depth, sampler)
+        pass.setUniform("u_TranslucentDepthTex", (translucent ?: ShadowMap.empty).depth, sampler)
 
-        return if (maps.translucent != null) FLAG_TRANSLUCENT else 0
+        return if (translucent != null) FLAG_TRANSLUCENT else 0
     }
 
     override fun invalidate(light: RaytracedLight) {

@@ -4,7 +4,7 @@ uniform sampler2D u_TranslucentDepthTex;
 
 const int FLAG_TRANSLUCENT = 2;
 
-vec3 terrainShadow(vec3 lightToFrag, vec3 normal, float radius, int flags) {
+vec3 terrainShadow(vec3 lightToFrag, vec3 normal, float radius, float brightness, int flags) {
     ShadowMapSample location = locateInShadowMap(lightToFrag);
 
     if (isBehind(u_ShadowTex, location, radius)) {

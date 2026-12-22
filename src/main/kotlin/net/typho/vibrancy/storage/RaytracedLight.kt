@@ -12,6 +12,7 @@ import com.thenathe.vibrancyvulkanized.render.LightPipelines
 import com.thenathe.vibrancyvulkanized.render.LightShadowProvider
 import com.thenathe.vibrancyvulkanized.render.PushConstants
 import com.thenathe.vibrancyvulkanized.render.ScissorRect
+import com.thenathe.vibrancyvulkanized.rt.RayBudget
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
@@ -75,6 +76,11 @@ open class RaytracedLight(
         private set
     private var lastVisible = Long.MIN_VALUE
 
+    /** Set every frame, see [RayBudget]. */
+    var wantsRays = false
+    /** How much of the light has ray traced shadows, the rest uses its shadow map. Null if it just came into view. */
+    var tracedShare: Float? = null
+
     var animatedTextures: Collection<TextureAtlasSprite> = listOf()
         protected set
     var animatedCutout = false
@@ -114,7 +120,13 @@ open class RaytracedLight(
 
     /** [frame] counts up by one with every frame. A light that just came into view doesn't have to fade in. */
     fun updateLimitFade(target: Float, frame: Long, seconds: Float) {
-        limitFade = if (lastVisible == frame - 1) LightLimit.approach(limitFade, target, seconds) else target
+        if (lastVisible == frame - 1) {
+            limitFade = LightLimit.approach(limitFade, target, seconds)
+        } else {
+            limitFade = target
+            tracedShare = null
+        }
+
         lastVisible = frame
     }
 
@@ -217,8 +229,8 @@ open class RaytracedLight(
     }
 
     /** Colour for this frame, flickering lights change it a little over time. */
-    private fun color(frame: LightFrame): Vector3f {
-        var brightness = VibrancySettings.raytracedLightBrightness * limitFade
+    private fun color(frame: LightFrame, share: Float): Vector3f {
+        var brightness = VibrancySettings.raytracedLightBrightness * limitFade * share
 
         if (info.flicker > 0f) {
             val time = (frame.gameTime % 24000L + frame.partialTick) / 20f * 4f
@@ -256,13 +268,14 @@ open class RaytracedLight(
     val hasTranslucentDraws: Boolean
         get() = draws.any { it.translucent != null }
 
-    fun render(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, translucent: Boolean): Boolean {
+    /** [share] is how much of the light to add, the rest comes from drawing it with another provider. */
+    fun render(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, share: Float, translucent: Boolean): Boolean {
         if (!setScissor(pass, frame)) {
             return false
         }
 
         val flags = BlockLightRenderer.bindShadows(pass, this, shadows)
-        val color = color(frame)
+        val color = color(frame, share)
 
         for (draws in draws) {
             val region = draws.region
@@ -293,7 +306,7 @@ open class RaytracedLight(
         return true
     }
 
-    fun renderDynamic(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, translucent: Boolean) {
+    fun renderDynamic(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, share: Float, translucent: Boolean) {
         val entities = EntityGeometry.near(this).filter { it.isVisible && it.hasDraws(translucent) }
 
         if (entities.isEmpty() || !setScissor(pass, frame)) {
@@ -301,7 +314,7 @@ open class RaytracedLight(
         }
 
         val flags = BlockLightRenderer.bindShadows(pass, this, shadows)
-        val color = color(frame)
+        val color = color(frame, share)
 
         for (entity in entities) {
             for (draw in entity.draws) {

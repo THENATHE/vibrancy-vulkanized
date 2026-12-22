@@ -51,7 +51,6 @@ final class AccelerationStructures {
 
     /** A bottom-level structure with the per-quad data the shader looks up in it. */
     final class Section {
-        final int opaqueQuads;
         final int quads;
         final long builtSize;
         private Structure structure;
@@ -61,7 +60,6 @@ final class AccelerationStructures {
         private boolean released;
 
         private Section(SectionMesh mesh, Structure structure, DeviceMemory.Buffer shading) {
-            this.opaqueQuads = mesh.opaqueQuads;
             this.quads = mesh.quads();
             this.builtSize = structure.buffer.size;
             this.structure = structure;
@@ -170,11 +168,13 @@ final class AccelerationStructures {
         List<Section> built = new ArrayList<>();
         List<SectionMesh> filled = new ArrayList<>();
         int quads = 0;
+        int shadedQuads = 0;
         int largest = 0;
         for (SectionMesh mesh : meshes) {
             if (mesh.quads() > 0) {
                 filled.add(mesh);
                 quads += mesh.quads();
+                shadedQuads += Math.max(mesh.otherQuads, 1);
                 largest = Math.max(largest, Math.max(mesh.opaqueQuads, mesh.otherQuads));
             }
         }
@@ -185,7 +185,7 @@ final class AccelerationStructures {
 
         ensureQuadIndices(largest);
         DeviceMemory.Buffer positions = memory.upload((long) quads * SectionMesh.POSITION_BYTES_PER_QUAD, DeviceMemory.BUILD_INPUT);
-        DeviceMemory.Buffer shading = memory.upload((long) quads * SectionMesh.SHADING_BYTES_PER_QUAD, VK10.VK_BUFFER_USAGE_TRANSFER_SRC_BIT | DeviceMemory.ADDRESSABLE);
+        DeviceMemory.Buffer shading = memory.upload((long) shadedQuads * SectionMesh.SHADING_BYTES_PER_QUAD, VK10.VK_BUFFER_USAGE_TRANSFER_SRC_BIT | DeviceMemory.ADDRESSABLE);
 
         // Native memory rather than the small thread stack, as a batch has several structs per section.
         var infos = VkAccelerationStructureBuildGeometryInfoKHR.calloc(filled.size());
@@ -196,15 +196,17 @@ final class AccelerationStructures {
             long scratchSize = 0;
             long[] scratchOffsets = new long[filled.size()];
             int firstQuad = 0;
+            int firstShadedQuad = 0;
             for (int i = 0; i < filled.size(); i++) {
                 SectionMesh mesh = filled.get(i);
                 long positionOffset = (long) firstQuad * SectionMesh.POSITION_BYTES_PER_QUAD;
-                long shadingOffset = (long) firstQuad * SectionMesh.SHADING_BYTES_PER_QUAD;
-                long shadingSize = (long) mesh.quads() * SectionMesh.SHADING_BYTES_PER_QUAD;
+                long shadingOffset = (long) firstShadedQuad * SectionMesh.SHADING_BYTES_PER_QUAD;
+                // a buffer can't be empty
+                long shadingSize = (long) Math.max(mesh.otherQuads, 1) * SectionMesh.SHADING_BYTES_PER_QUAD;
                 MemoryUtil.memCopy(mesh.positions(), positions.mapped + positionOffset, (long) mesh.quads() * SectionMesh.POSITION_BYTES_PER_QUAD);
                 MemoryUtil.memCopy(mesh.shading(), shading.mapped + shadingOffset, shadingSize);
 
-                // Always two geometries, so the shader can tell opaque quads from the others by index alone.
+                // Always two geometries, the shader only sees the second.
                 var geometry = VkAccelerationStructureGeometryKHR.calloc(2);
                 describe(geometry.get(0), positions.address + positionOffset, mesh.opaqueQuads, KHRAccelerationStructure.VK_GEOMETRY_OPAQUE_BIT_KHR);
                 describe(geometry.get(1), positions.address + positionOffset + (long) mesh.opaqueQuads * SectionMesh.POSITION_BYTES_PER_QUAD,
@@ -235,6 +237,7 @@ final class AccelerationStructures {
                 VK10.vkCmdCopyBuffer(commands, shading.handle, kept.handle, VkBufferCopy.calloc(1, stack).srcOffset(shadingOffset).size(shadingSize));
                 built.add(new Section(mesh, structure, kept));
                 firstQuad += mesh.quads();
+                firstShadedQuad += Math.max(mesh.otherQuads, 1);
             }
             ensureScratch(scratchSize);
             for (int i = 0; i < filled.size(); i++) {
@@ -395,8 +398,7 @@ final class AccelerationStructures {
             writeInstance(instances.mapped + (long) index * INSTANCE_BYTES, index, section.structure.address, placement.origin().subtract(origin));
             long entry = sectionTable.mapped + (long) index * SECTION_ENTRY_BYTES;
             MemoryUtil.memPutLong(entry, section.shading.address);
-            MemoryUtil.memPutInt(entry + 8, section.opaqueQuads);
-            MemoryUtil.memPutInt(entry + 12, 0);
+            MemoryUtil.memPutLong(entry + 8, 0);
             index++;
         }
 

@@ -62,6 +62,31 @@ object VibrancyOptions {
             unavailableReason = HardwareRayTracing::unavailableReason,
             notice = HardwareRayTracing::notice
         ),
+        IntSetting(
+            "rayTracing.maxLights",
+            RAY_TRACING,
+            VibrancySettings::maxRayTracedLights,
+            8..400,
+            8,
+            lowEndDefault = 8,
+            unavailableReason = HardwareRayTracing::unavailableReason
+        ),
+        IntSetting(
+            "rayTracing.distance",
+            RAY_TRACING,
+            VibrancySettings::rayTracedLightDistance,
+            8..256,
+            8,
+            IntSetting.BLOCKS,
+            lowEndDefault = 24,
+            unavailableReason = HardwareRayTracing::unavailableReason
+        ),
+        BooleanSetting(
+            "rayTracing.onlyShadowEdges",
+            RAY_TRACING,
+            VibrancySettings::raysOnlyAtShadowEdges,
+            unavailableReason = HardwareRayTracing::unavailableReason
+        ),
         ChoiceSetting.ofEnum("rayTracing.entityShadowMethod", RAY_TRACING, VibrancySettings::entityShadowMethod) {
             Component.translatable("config.vibrancy.unavailable.later_version")
         }

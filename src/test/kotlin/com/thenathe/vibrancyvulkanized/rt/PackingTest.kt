@@ -13,7 +13,7 @@ class PackingTest {
         val mesh = SectionMesh(0, 2)
         val corners = floatArrayOf(0f, 0f, 0f, 16f, 0f, 0f, 16f, 0.0625f, 16f, -16f, 32f, 8f)
         val uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 0.5f)
-        mesh.write(1, corners, uvs, 0x7F123456, SectionMesh.KIND_TRANSLUCENT)
+        mesh.writeOther(1, corners, uvs, 0x7F123456, SectionMesh.KIND_TRANSLUCENT)
 
         val position = mesh.positions() + SectionMesh.POSITION_BYTES_PER_QUAD
         for (corner in 0 until 4) {
@@ -36,7 +36,7 @@ class PackingTest {
     @Test
     fun `corners too far out are kept in range`() {
         val mesh = SectionMesh(1, 0)
-        mesh.write(0, FloatArray(12) { if (it % 2 == 0) 1000f else -1000f }, FloatArray(8), 0, SectionMesh.KIND_OPAQUE)
+        mesh.writePosition(0, FloatArray(12) { if (it % 2 == 0) 1000f else -1000f })
         assertEquals(32767.toShort(), MemoryUtil.memGetShort(mesh.positions()))
         assertEquals((-32767).toShort(), MemoryUtil.memGetShort(mesh.positions() + 2))
         mesh.free()

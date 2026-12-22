@@ -64,7 +64,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
         displayer.addToGroup(group, "- Collected (this frame): ${BlockLightRenderer.collected} (avg. ${average(lights.map { it.numCollects })})")
         displayer.addToGroup(group, "- Updated (this frame): ${BlockLightRenderer.shadowMaps.updatedMaps} (avg. ${average(lights.map { it.numUpdates })})")
         displayer.addToGroup(group, "- Entity shadows: ${EntityShadowMaps.count} light(s), ${EntityGeometry.lastEntryCount} model(s)")
-        displayer.addToGroup(group, "- Ray tracing: ${RayTracing.describe()}")
+        displayer.addToGroup(group, "- Ray tracing: ${BlockLightRenderer.visible.count(BlockLightRenderer::isTraced)} on screen, ${RayTracing.describe()}")
         displayer.addToGroup(group, "- Rendered: ${BlockLightRenderer.rendered}/${BlockLightRenderer.total}")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Subtle Lights")

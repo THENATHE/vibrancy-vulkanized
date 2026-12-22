@@ -69,7 +69,7 @@ final class SectionMesher {
         SectionCompiler.Results results = null;
         try {
             results = compiler.compile(SectionPos.of(section), region, VertexSorting.DISTANCE_TO_ORIGIN, buffers);
-            return SectionMesh.decode(results.renderedLayers);
+            return SectionMesh.decode(results.renderedLayers, region, SectionPos.of(section).origin());
         } catch (RuntimeException exception) {
             LOGGER.warn("Section {} casts no ray traced shadows, it could not be meshed", SectionPos.of(section), exception);
             return SectionMesh.empty();

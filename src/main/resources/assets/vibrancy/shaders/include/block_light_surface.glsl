@@ -65,7 +65,9 @@ void main() {
     fragColor = vec4(color.rgb * light * color.a * visibility, 0.0);
 
     // anything less rounds to nothing when it is added to the 8 bit colour of the screen, so its shadow can't be seen either
-    if (max(fragColor.r, max(fragColor.g, fragColor.b)) >= 0.5 / 255.0) {
-        fragColor.rgb *= blockLightShadow(alignedPosition, litNormal, lightRadius, int(u_LightPosition.w));
+    float brightness = max(fragColor.r, max(fragColor.g, fragColor.b));
+
+    if (brightness >= 0.5 / 255.0) {
+        fragColor.rgb *= blockLightShadow(alignedPosition, litNormal, lightRadius, brightness, int(u_LightPosition.w));
     }
 }

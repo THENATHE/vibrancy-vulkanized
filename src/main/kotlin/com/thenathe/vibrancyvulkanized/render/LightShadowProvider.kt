@@ -37,8 +37,8 @@ interface LightShadowProvider : AutoCloseable {
     fun unavailableReason(): String?
 
     /**
-     * Called every frame before any light is drawn and outside of render passes. [lights] is all of them sorted by
-     * distance, [visible] the ones about to be drawn.
+     * Called every frame before any light is drawn and outside of render passes. [lights] is all this provider
+     * should be ready for, nearest first, [visible] the ones about to be drawn.
      */
     fun update(lights: List<RaytracedLight>, visible: List<RaytracedLight>, frame: LightFrame)
 

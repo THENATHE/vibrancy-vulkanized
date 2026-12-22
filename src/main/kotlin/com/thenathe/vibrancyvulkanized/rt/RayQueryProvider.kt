@@ -10,6 +10,7 @@ import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.LightShadowProvider
 import com.thenathe.vibrancyvulkanized.render.PushConstants
+import com.thenathe.vibrancyvulkanized.render.ShadowMapProvider
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
@@ -24,10 +25,12 @@ import java.util.IdentityHashMap
  *
  * The game can't bind acceleration structures or storage buffers, so the shader gets their addresses as push constants.
  */
-internal class RayQueryProvider(private val device: VulkanDevice) : LightShadowProvider {
+internal class RayQueryProvider(private val device: VulkanDevice, private val maps: ShadowMapProvider) : LightShadowProvider {
     companion object {
         /** How far the camera can get from the origin, in blocks, before everything is placed again. Keeps floats precise. */
         private const val MAX_ORIGIN_DISTANCE = 64
+        // same as in ray_query_term.glsl
+        private const val FLAG_ONLY_EDGES = 8
     }
 
     private val memory = DeviceMemory(device)
@@ -44,6 +47,8 @@ internal class RayQueryProvider(private val device: VulkanDevice) : LightShadowP
 
     override val bindGroupLayout: BindGroupLayout = BindGroupLayout.builder()
         .withUniform("u_TransmissionTex", UniformType.COMBINED_IMAGE_SAMPLER)
+        .withUniform("u_ShadowTex", UniformType.COMBINED_IMAGE_SAMPLER)
+        .withUniform("u_TranslucentDepthTex", UniformType.COMBINED_IMAGE_SAMPLER)
         .build()
 
     override val hasShadowData = true
@@ -59,7 +64,7 @@ internal class RayQueryProvider(private val device: VulkanDevice) : LightShadowP
         }
 
         val terrain = terrain ?: TracedTerrain(client, level, structures).also { terrain = it }
-        var lightsChanged = terrain.select(lights.take(VibrancySettings.maxRaytracedLights))
+        var lightsChanged = terrain.select(lights)
 
         val cameraSection = SectionPos.of(BlockPos.containing(frame.camera.x, frame.camera.y, frame.camera.z)).origin()
         val origin = origin?.takeIf { it.distManhattan(cameraSection) <= MAX_ORIGIN_DISTANCE } ?: cameraSection.also {
@@ -118,7 +123,10 @@ internal class RayQueryProvider(private val device: VulkanDevice) : LightShadowP
             Minecraft.getInstance().textureManager.getTexture(Vibrancy.transmissionAtlasLocation).textureView(),
             RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
         )
-        return 0
+
+        val flags = maps.bindDepths(pass, light)
+        // a map that is waiting to be redrawn could be wrong about what changed
+        return if (VibrancySettings.raysOnlyAtShadowEdges && !maps.isDirty(light)) flags or FLAG_ONLY_EDGES else flags
     }
 
     override fun writeShadowData(constants: PushConstants, light: RaytracedLight) {

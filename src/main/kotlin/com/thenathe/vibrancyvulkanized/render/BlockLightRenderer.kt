@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.commands.RenderPass
 import com.mojang.renderpearl.api.textures.FilterMode
 import com.mojang.renderpearl.api.textures.GpuTextureView
 import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.rt.RayBudget
 import com.thenathe.vibrancyvulkanized.rt.RayTracing
 import net.caffeinemc.mods.sodium.api.texture.SpriteUtil
 import net.minecraft.client.Minecraft
@@ -27,15 +28,27 @@ object BlockLightRenderer {
     var shadows: LightShadowProvider = shadowMaps
         private set
 
-    /** Null if the light can't be drawn yet. */
-    fun shadowsOf(light: RaytracedLight): LightShadowProvider? = when {
-        shadows.isReady(light) -> shadows
-        shadowMaps.isReady(light) -> shadowMaps
-        else -> null
+    /** Whether any of the light on screen is ray traced. */
+    fun isTraced(light: RaytracedLight) = shareOf(light, shadows) > 0f && shadows !== shadowMaps
+
+    /** How much of a light is drawn with a provider. All are 0 if the light can't be drawn yet. */
+    private fun shareOf(light: RaytracedLight, provider: LightShadowProvider): Float {
+        // ray tracing can fail in the middle of a frame
+        val traced = if (shadows !== shadowMaps && shadows.isReady(light)) light.tracedShare ?: 0f else 0f
+
+        return when {
+            provider !== shadowMaps -> traced
+            shadowMaps.isReady(light) -> 1f - traced
+            else -> 0f
+        }
     }
+
+    private val providers: List<LightShadowProvider>
+        get() = if (shadows === shadowMaps) listOf(shadowMaps) else listOf(shadows, shadowMaps)
 
     private var frameCount = 0L
     private var lastFrameTime = 0L
+    private var frameSeconds = 0f
 
     /** The lights on screen that are drawn, sorted by distance. */
     var visible: List<RaytracedLight> = listOf()
@@ -93,34 +106,55 @@ object BlockLightRenderer {
     private fun updateShadows(lights: List<RaytracedLight>, frame: LightFrame) {
         val wasRayTracing = shadows !== shadowMaps
 
-        if (RayTracing.provider() != null) {
-            RayTracing.update(lights, visible, frame)
+        if (RayTracing.provider(shadowMaps) != null) {
+            val nearest = RayBudget.count(lights.map { it.distanceSquared }, VibrancySettings.maxRayTracedLights, VibrancySettings.rayTracedLightDistance)
+            lights.forEachIndexed { index, light -> light.wantsRays = index < nearest }
+
+            // those that are on their way to a shadow map stay until they got there
+            val fading = visible.filter { !it.wantsRays && (it.tracedShare ?: 0f) > 0f }
+            RayTracing.update(lights.take(nearest) + fading, visible, frame)
         }
 
         // asked again, as it can fail in the update
-        shadows = RayTracing.provider() ?: shadowMaps
+        shadows = RayTracing.provider(shadowMaps) ?: shadowMaps
 
         if (shadows === shadowMaps) {
             if (wasRayTracing) {
                 shadowMaps.catchUp()
             }
 
+            visible.forEach { it.tracedShare = 0f }
             shadowMaps.update(lights, visible, frame)
         } else {
-            val waiting = visible.filterNot { shadows.isReady(it) }
-            shadowMaps.update(waiting, waiting, frame)
-            shadowMaps.retain(waiting)
+            updateMapsBesideRays(lights, frame)
+        }
+    }
+
+    /** Every light that isn't only drawn with rays needs a shadow map. */
+    private fun updateMapsBesideRays(lights: List<RaytracedLight>, frame: LightFrame) {
+        if (VibrancySettings.raysOnlyAtShadowEdges) {
+            shadowMaps.update(lights, visible, frame)
+        } else {
+            val mapped = visible.filter { !it.wantsRays || !shadows.isReady(it) || (it.tracedShare ?: 1f) < 1f }
+            // off screen too, so that turning around doesn't show unlit places
+            val kept = (mapped + lights.filterNot { it.wantsRays }).distinct()
+            shadowMaps.update(kept, mapped, frame)
+            shadowMaps.retain(kept)
+        }
+
+        for (light in visible) {
+            light.tracedShare = RayBudget.share(light.tracedShare, light.wantsRays, shadows.isReady(light), shadowMaps.isReady(light), frameSeconds)
         }
     }
 
     private fun updateLimitFades(count: Int) {
         val now = System.nanoTime()
-        val seconds = (now - lastFrameTime) / 1e9f
+        frameSeconds = (now - lastFrameTime) / 1e9f
         lastFrameTime = now
         frameCount++
 
         visible.forEachIndexed { rank, light ->
-            light.updateLimitFade(LightLimit.target(rank, count, VibrancySettings.maxRaytracedLights), frameCount, seconds)
+            light.updateLimitFade(LightLimit.target(rank, count, VibrancySettings.maxRaytracedLights), frameCount, frameSeconds)
         }
     }
 
@@ -146,9 +180,13 @@ object BlockLightRenderer {
             rendered = 0
         }
 
-        for ((shadows, lights) in visible.filter { !translucent || it.hasTranslucentDraws }.groupBy(::shadowsOf)) {
-            if (shadows != null) {
-                render(pass, frame, shadows, lights, translucent)
+        val candidates = if (translucent) visible.filter { it.hasTranslucentDraws } else visible
+
+        for (provider in providers) {
+            val lights = candidates.filter { shareOf(it, provider) > 0f }
+
+            if (lights.isNotEmpty()) {
+                render(pass, frame, provider, lights, translucent)
             }
         }
     }
@@ -169,7 +207,8 @@ object BlockLightRenderer {
             // the game only animates sprites that are on screen in one of its own atlases
             light.animatedTextures.forEach { SpriteUtil.INSTANCE.markSpriteActive(it) }
 
-            if (light.render(pass, frame, shadows, translucent) && !translucent) {
+            // one that changes from one provider to the other is drawn twice
+            if (light.render(pass, frame, shadows, shareOf(light, shadows), translucent) && !translucent && (shadows !== shadowMaps || !isTraced(light))) {
                 rendered++
             }
         }
@@ -182,7 +221,16 @@ object BlockLightRenderer {
             return
         }
 
-        visible.forEach { light -> shadowsOf(light)?.let { light.renderDynamic(pass, frame, it, translucent) } }
+        for (light in visible) {
+            for (provider in providers) {
+                val share = shareOf(light, provider)
+
+                if (share > 0f) {
+                    light.renderDynamic(pass, frame, provider, share, translucent)
+                }
+            }
+        }
+
         pass.disableScissor()
     }
 
