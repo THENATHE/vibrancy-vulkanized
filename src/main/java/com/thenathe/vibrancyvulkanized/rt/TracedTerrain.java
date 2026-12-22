@@ -108,7 +108,7 @@ final class TracedTerrain implements AutoCloseable {
 
     /** Also has the lights that didn't fit, so that their sections aren't worked out again every time. */
     private Map<RaytracedLight, TracedLight> tracedLights = new IdentityHashMap<>();
-    private List<? extends RaytracedLight> lights = List.of();
+    private List<RaytracedLight> lights = List.of();
     private int chosen;
     private @Nullable SectionPos center;
 
@@ -143,7 +143,7 @@ final class TracedTerrain implements AutoCloseable {
     }
 
     /** The lights that get a place in the structure, nearest first. */
-    List<? extends RaytracedLight> chosenLights() {
+    List<RaytracedLight> chosenLights() {
         return lights.subList(0, chosen);
     }
 
@@ -153,7 +153,7 @@ final class TracedTerrain implements AutoCloseable {
     }
 
     /** {@code nearest} is sorted by distance to {@code camera}. Returns whether anything is different from the last time. */
-    boolean select(List<? extends RaytracedLight> nearest, SectionPos camera) {
+    boolean select(List<RaytracedLight> nearest, SectionPos camera) {
         SectionPos center = surfaces == null ? null : camera;
         if (Objects.equals(center, this.center) && areSameLights(nearest)) {
             return false;
@@ -164,7 +164,7 @@ final class TracedTerrain implements AutoCloseable {
         for (RaytracedLight light : nearest) {
             TracedLight known = tracedLights.get(light);
             if (known == null) {
-                known = new TracedLight(SectionSelection.reached(light.x, light.y, light.z, light.info.radius, minSectionY, maxSectionY));
+                known = new TracedLight(SectionSelection.reached(light.x, light.y, light.z, light.info.radius(), minSectionY, maxSectionY));
             }
             traced.put(light, known);
             reachedByLight.add(known.sections);
@@ -196,7 +196,7 @@ final class TracedTerrain implements AutoCloseable {
         return true;
     }
 
-    private boolean areSameLights(List<? extends RaytracedLight> nearest) {
+    private boolean areSameLights(List<RaytracedLight> nearest) {
         if (nearest.size() != lights.size()) {
             return false;
         }

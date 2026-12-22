@@ -54,7 +54,7 @@ public final class RayTracing {
     }
 
     /** Whether the device can do it, but only after a restart because the game was started with it turned off. */
-    public static boolean getNeedsRestart() {
+    public static boolean needsRestart() {
         return RayTracingSupport.needsRestart();
     }
 
@@ -82,7 +82,7 @@ public final class RayTracing {
      */
     public static @Nullable LightShadowProvider provider(ShadowMapProvider maps) {
         boolean wantsShadows = VibrancySettings.hardwareRayTracing;
-        boolean wantsIllumination = VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED && !AmbientTerrain.INSTANCE.isUnavailable();
+        boolean wantsIllumination = VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED && !AmbientTerrain.isUnavailable();
         if (wantsShadows && !wantedShadows || wantsIllumination && !wantedIllumination) {
             failure = null;
             hasReportedUnavailable = false;
@@ -144,7 +144,7 @@ public final class RayTracing {
      * Prepares the frame, and goes back to shadow maps if that fails. {@code lights} can be anything if only global
      * illumination is on.
      */
-    public static void update(List<? extends RaytracedLight> lights, List<? extends RaytracedLight> visible, LightFrame frame) {
+    public static void update(List<RaytracedLight> lights, List<RaytracedLight> visible, LightFrame frame) {
         try {
             if (active != null) {
                 active.update(lights, visible, frame);

@@ -17,14 +17,14 @@ public final class HardwareRayTracing {
         }
 
         String reason = RayTracing.unavailableReason();
-        return reason == null || RayTracing.getNeedsRestart() ? null : Component.translatable("config.vibrancy.unavailable.ray_tracing", reason);
+        return reason == null || RayTracing.needsRestart() ? null : Component.translatable("config.vibrancy.unavailable.ray_tracing", reason);
     }
 
     /** Why it doesn't work at the moment although it can be turned on. */
     public static @Nullable Component notice() {
         String failure = RayTracing.getFailure();
 
-        if (RayTracing.getNeedsRestart()) {
+        if (RayTracing.needsRestart()) {
             return Component.translatable("config.vibrancy.rayTracing.enabled.restart");
         }
 

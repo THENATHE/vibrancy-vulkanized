@@ -26,7 +26,7 @@ public final class VisibleTerrain {
 
     /** {@code pipeline} has to be set. {@code setUp} is called for each region that has any draws, before its first one. */
     public static void draw(RenderPass pass, RenderPipeline pipeline, boolean translucent, Consumer<RenderRegion> setUp) {
-        RenderSectionManager sectionManager = Vibrancy.INSTANCE.getSectionManager();
+        RenderSectionManager sectionManager = Vibrancy.getSectionManager();
 
         if (sectionManager == null || !(((RenderSectionManagerAccessor) sectionManager).vibrancy$chunkRenderer() instanceof DefaultChunkRendererAccessor chunkRenderer)) {
             return;

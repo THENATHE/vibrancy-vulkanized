@@ -31,7 +31,7 @@ final class SectionSelection {
                     double minX = sectionX * 16 - x;
                     double minY = sectionY * 16 - y;
                     double minZ = sectionZ * 16 - z;
-                    if (CubeShadowProjection.INSTANCE.isInRadius(radius, minX, minY, minZ, minX + 16, minY + 16, minZ + 16)) {
+                    if (CubeShadowProjection.isInRadius(radius, minX, minY, minZ, minX + 16, minY + 16, minZ + 16)) {
                         reached.add(SectionPos.asLong(sectionX, sectionY, sectionZ));
                     }
                 }

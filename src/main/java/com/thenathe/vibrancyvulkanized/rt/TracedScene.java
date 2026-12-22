@@ -66,7 +66,7 @@ public final class TracedScene implements AutoCloseable {
     }
 
     /** Brings the structure up to date. Returns whether lights have to be looked at again. */
-    boolean update(List<? extends RaytracedLight> lights, LightFrame frame) {
+    boolean update(List<RaytracedLight> lights, LightFrame frame) {
         Minecraft client = Minecraft.getInstance();
         ClientLevel level = client.level;
         if (level == null) {

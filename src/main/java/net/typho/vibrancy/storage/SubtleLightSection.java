@@ -77,7 +77,7 @@ public class SubtleLightSection implements AutoCloseable {
 
     private void freeTile() {
         if (tile != null) {
-            SubtleLightAtlas.INSTANCE.free(tile);
+            SubtleLightAtlas.free(tile);
             tile = null;
         }
     }
@@ -135,11 +135,11 @@ public class SubtleLightSection implements AutoCloseable {
             int mask = SectionRenderDataUnsafe.getSliceMask(pMeshData);
 
             if (mask != 0) {
-                DrawList.Builder.INSTANCE.add(pMeshData, mask);
+                DrawList.Builder.add(pMeshData, mask);
             }
         }
 
-        return DrawList.Builder.INSTANCE.build();
+        return DrawList.Builder.build();
     }
 
     // The part of a neighbour that shines into this section's grid. The grid starts one block before the section, and lights
@@ -160,8 +160,7 @@ public class SubtleLightSection implements AutoCloseable {
         }
 
         var registry = BlockLightType.Subtle.registry;
-        var grid = SubtleLightAtlas.Grid.INSTANCE;
-        grid.clear();
+        SubtleLightAtlas.Grid.clear();
 
         for (int i = 0; i < SubtleLightStorage.NEIGHBORS; i++) {
             SectionPos neighbor = SubtleLightStorage.neighbor(pos, i);
@@ -188,21 +187,21 @@ public class SubtleLightSection implements AutoCloseable {
                         var info = registry.get(blocks.getBlockState(x, y, z));
 
                         if (info != null) {
-                            grid.add(x + offsetX * 16 + 1, y + offsetY * 16 + 1, z + offsetZ * 16 + 1, info.color(), info.flicker());
+                            SubtleLightAtlas.Grid.add(x + offsetX * 16 + 1, y + offsetY * 16 + 1, z + offsetZ * 16 + 1, info.color(), info.flicker());
                         }
                     }
                 }
             }
         }
 
-        if (grid.isEmpty()) {
+        if (SubtleLightAtlas.Grid.isEmpty()) {
             freeTile();
         } else {
             if (tile == null) {
-                tile = SubtleLightAtlas.INSTANCE.allocate();
+                tile = SubtleLightAtlas.allocate();
             }
 
-            grid.upload(tile);
+            SubtleLightAtlas.Grid.upload(tile);
         }
 
         updateDirty = false;
@@ -223,7 +222,7 @@ public class SubtleLightSection implements AutoCloseable {
             return false;
         }
 
-        PushConstants.INSTANCE.begin()
+        PushConstants.begin()
                 .vec4(
                         region.getOriginX() - frame.camera.intX,
                         region.getOriginY() - frame.camera.intY,

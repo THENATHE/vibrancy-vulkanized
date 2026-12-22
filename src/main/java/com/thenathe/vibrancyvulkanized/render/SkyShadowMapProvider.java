@@ -15,7 +15,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import kotlin.Unit;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataStorage;
@@ -167,7 +166,7 @@ public final class SkyShadowMapProvider implements SkyShadowProvider {
     }
 
     private static Collection<RenderRegion> loadedRegions() {
-        RenderSectionManager sectionManager = Vibrancy.INSTANCE.getSectionManager();
+        RenderSectionManager sectionManager = Vibrancy.getSectionManager();
         return sectionManager == null ? List.of() : sectionManager.regions.getLoadedRegions();
     }
 
@@ -266,10 +265,7 @@ public final class SkyShadowMapProvider implements SkyShadowProvider {
     }
 
     private void drawTerrain(ShadowMap map, boolean isTranslucent) {
-        map.update(() -> "Update sky light " + (isTranslucent ? "translucent" : "solid") + " shadow map", pass -> {
-            drawRegions(pass, map.hasColor, isTranslucent);
-            return Unit.INSTANCE;
-        });
+        map.update(() -> "Update sky light " + (isTranslucent ? "translucent" : "solid") + " shadow map", pass -> drawRegions(pass, map.hasColor, isTranslucent));
     }
 
     private void drawRegions(RenderPass pass, boolean hasColor, boolean isTranslucent) {
@@ -343,10 +339,7 @@ public final class SkyShadowMapProvider implements SkyShadowProvider {
     private void drawEntities(ShadowMap map, Matrix4f matrix, Vec3 camera, double distance) {
         boolean isTint = map.hasColor;
 
-        map.update(() -> isTint ? "Update sky light entity tint map" : "Update sky light entity shadow map", pass -> {
-            drawBatches(pass, isTint, matrix, camera, distance);
-            return Unit.INSTANCE;
-        });
+        map.update(() -> isTint ? "Update sky light entity tint map" : "Update sky light entity shadow map", pass -> drawBatches(pass, isTint, matrix, camera, distance));
     }
 
     private void drawBatches(RenderPass pass, boolean isTint, Matrix4f matrix, Vec3 camera, double distance) {

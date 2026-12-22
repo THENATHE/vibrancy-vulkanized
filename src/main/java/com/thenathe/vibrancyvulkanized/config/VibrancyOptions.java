@@ -31,7 +31,7 @@ public final class VibrancyOptions {
 
             ChoiceSetting.ofEnum("appearance.vanillaLight", GENERAL, VanillaLightMode.class,
                     () -> VibrancySettings.vanillaLight, value -> VibrancySettings.vanillaLight = value)
-                    .withUnavailableReason(TerrainShader.INSTANCE::unavailableReason),
+                    .withUnavailableReason(TerrainShader::unavailableReason),
             new BooleanSetting("appearance.removeFaceShading", GENERAL,
                     () -> VibrancySettings.removeFaceShading, value -> VibrancySettings.removeFaceShading = value),
             new BooleanSetting("appearance.hideEndFlash", GENERAL,
@@ -39,12 +39,12 @@ public final class VibrancyOptions {
 
             ChoiceSetting.ofEnum("globalIllumination.mode", GENERAL, GlobalIllumination.class,
                     () -> VibrancySettings.globalIllumination, value -> VibrancySettings.globalIllumination = value)
-                    .withNotice(TracedIllumination.INSTANCE::notice)
-                    .withUnavailableValues(TracedIllumination.INSTANCE::isUnavailable)
-                    .withUnavailableReason(TerrainShader.INSTANCE::unavailableReason),
+                    .withNotice(TracedIllumination::notice)
+                    .withUnavailableValues(TracedIllumination::isUnavailable)
+                    .withUnavailableReason(TerrainShader::unavailableReason),
             new FactorSetting("globalIllumination.strength", GENERAL, 0.25f, 2f,
                     () -> VibrancySettings.globalIlluminationStrength, value -> VibrancySettings.globalIlluminationStrength = value)
-                    .withUnavailableReason(TerrainShader.INSTANCE::unavailableReason),
+                    .withUnavailableReason(TerrainShader::unavailableReason),
 
             new BooleanSetting("fauxPbr.enabled", GENERAL,
                     () -> VibrancySettings.fauxPbrEnabled, value -> VibrancySettings.fauxPbrEnabled = value),

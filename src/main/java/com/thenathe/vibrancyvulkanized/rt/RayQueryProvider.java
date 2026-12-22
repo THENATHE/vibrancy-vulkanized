@@ -61,7 +61,7 @@ final class RayQueryProvider implements LightShadowProvider {
     }
 
     @Override
-    public boolean getHasShadowData() {
+    public boolean hasShadowData() {
         return true;
     }
 
@@ -71,7 +71,7 @@ final class RayQueryProvider implements LightShadowProvider {
     }
 
     @Override
-    public void update(List<? extends RaytracedLight> lights, List<? extends RaytracedLight> visible, LightFrame frame) {
+    public void update(List<RaytracedLight> lights, List<RaytracedLight> visible, LightFrame frame) {
         boolean haveChanged = scene.update(lights, frame);
         if (scene.generation() != generation) {
             generation = scene.generation();
@@ -84,7 +84,7 @@ final class RayQueryProvider implements LightShadowProvider {
     }
 
     /** The {@code TracedLight} structs of ray_query_term.glsl. */
-    private void uploadLights(List<? extends RaytracedLight> lights, BlockPos origin) {
+    private void uploadLights(List<RaytracedLight> lights, BlockPos origin) {
         releaseLightTable();
         lightAddresses.clear();
         if (lights.isEmpty()) {

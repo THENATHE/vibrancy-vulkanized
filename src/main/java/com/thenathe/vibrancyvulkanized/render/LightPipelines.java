@@ -156,7 +156,7 @@ public final class LightPipelines {
 
     /** Textures of entities have no surface data. */
     private static String shading(@Nullable VertexFormat format, boolean translucent) {
-        return format == null ? SurfaceShading.INSTANCE.variant(translucent) : "";
+        return format == null ? SurfaceShading.variant(translucent) : "";
     }
 
     public static RenderPipeline blockLight(LightShadowProvider shadows, @Nullable VertexFormat format, boolean translucent) {
@@ -190,7 +190,7 @@ public final class LightPipelines {
         builder.withColorTargetState(ADDITIVE);
 
         if (format == null) {
-            SurfaceShading.INSTANCE.configure(builder, translucent, BlendFactor.ONE);
+            SurfaceShading.configure(builder, translucent, BlendFactor.ONE);
         }
 
         builder.withPushConstantSize((shadows.hasShadowData() ? 5 : 4) * PushConstants.VEC4);
@@ -260,7 +260,7 @@ public final class LightPipelines {
         builder.withColorTargetState(SCREEN);
 
         if (format == null) {
-            SurfaceShading.INSTANCE.configure(builder, translucent, BlendFactor.ONE_MINUS_DST_COLOR);
+            SurfaceShading.configure(builder, translucent, BlendFactor.ONE_MINUS_DST_COLOR);
         }
 
         builder.withPushConstantSize(PushConstants.MAT4 + 3 * PushConstants.VEC4);
@@ -283,7 +283,7 @@ public final class LightPipelines {
         builder.withShaderDefine("SHEEN_ONLY");
         builder.withCull(true);
         builder.withColorTargetState(SCREEN);
-        SurfaceShading.INSTANCE.configure(builder, translucent, BlendFactor.ONE_MINUS_DST_COLOR);
+        SurfaceShading.configure(builder, translucent, BlendFactor.ONE_MINUS_DST_COLOR);
         builder.withPushConstantSize(PushConstants.MAT4 + 3 * PushConstants.VEC4);
         return add(variant, vertexFormat, builder);
     }
@@ -364,8 +364,8 @@ public final class LightPipelines {
         var compiled = RenderSystem.getCompiledPipelineNullable(pipeline, pass.activeSubpass());
 
         if (compiled == null) {
-            if (SurfaceShading.INSTANCE.isUsedBy(pipeline)) {
-                SurfaceShading.INSTANCE.giveUp();
+            if (SurfaceShading.isUsedBy(pipeline)) {
+                SurfaceShading.giveUp();
             }
 
             failed.add(pipeline);

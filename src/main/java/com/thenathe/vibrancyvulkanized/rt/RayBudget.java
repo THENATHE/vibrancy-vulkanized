@@ -32,6 +32,6 @@ public final class RayBudget {
             return 1.0F;
         }
         float target = wanted ? 1.0F : 0.0F;
-        return current == null ? target : LightLimit.INSTANCE.approach(current, target, seconds);
+        return current == null ? target : LightLimit.approach(current, target, seconds);
     }
 }

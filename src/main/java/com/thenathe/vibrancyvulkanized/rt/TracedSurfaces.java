@@ -176,9 +176,9 @@ final class TracedSurfaces implements AutoCloseable {
         if (before == null || after == null) {
             return false;
         }
-        float cosine = before.getX() * after.getX() + before.getY() * after.getY() + before.getZ() * after.getZ();
-        float change = max(Math.abs(before.getRed() - after.getRed()), Math.abs(before.getGreen() - after.getGreen()), Math.abs(before.getBlue() - after.getBlue()));
-        return cosine >= SLOW_SUN_COSINE && change <= max(before.getRed(), before.getGreen(), before.getBlue()) * SLOW_SUN_CHANGE;
+        float cosine = before.x() * after.x() + before.y() * after.y() + before.z() * after.z();
+        float change = max(Math.abs(before.red() - after.red()), Math.abs(before.green() - after.green()), Math.abs(before.blue() - after.blue()));
+        return cosine >= SLOW_SUN_COSINE && change <= max(before.red(), before.green(), before.blue()) * SLOW_SUN_CHANGE;
     }
 
     private static float max(float a, float b, float c) {
@@ -435,9 +435,9 @@ final class TracedSurfaces implements AutoCloseable {
         float x = (blocker.x() - section.x()) * 16.0F;
         float y = (blocker.y() - section.y()) * 16.0F;
         float z = (blocker.z() - section.z()) * 16.0F;
-        float along = x * sun.getX() + y * sun.getY() + z * sun.getZ();
+        float along = x * sun.x() + y * sun.y() + z * sun.z();
         return along > 0 && along <= SUN_REACH
-                && max(Math.abs(x - sun.getX() * along), Math.abs(y - sun.getY() * along), Math.abs(z - sun.getZ() * along)) <= 24;
+                && max(Math.abs(x - sun.x() * along), Math.abs(y - sun.y() * along), Math.abs(z - sun.z() * along)) <= 24;
     }
 
     private List<TracedLamp> lampsReaching(Section section) {

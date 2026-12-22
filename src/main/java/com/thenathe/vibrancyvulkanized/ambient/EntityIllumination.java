@@ -101,11 +101,11 @@ public final class EntityIllumination {
             slot.isUsed = false;
         }
 
-        for (EntityGeometry.Entry entity : EntityGeometry.INSTANCE.getEntries()) {
+        for (EntityGeometry.Entry entity : EntityGeometry.getEntries()) {
             int id = entity.entityId;
             Vec3 center = entity.bounds.getCenter();
 
-            if (id == EntityGeometry.NO_ENTITY || !entity.isVisible || !entity.getHasDraws() || strengthAt(center.x, center.y, center.z) <= 0.0F) {
+            if (id == EntityGeometry.NO_ENTITY || !entity.isVisible || !entity.hasDraws() || strengthAt(center.x, center.y, center.z) <= 0.0F) {
                 continue;
             }
 
@@ -157,19 +157,15 @@ public final class EntityIllumination {
         VertexFormat format = null;
         boolean isUsable = false;
 
-        for (EntityBatch batch : EntityGeometry.INSTANCE.getBatches()) {
-            if (batch.key.isTranslucent != translucent || !batch.getHasLightLevel()) {
+        for (EntityBatch batch : EntityGeometry.getBatches()) {
+            if (batch.key.isTranslucent() != translucent || !batch.hasLightLevel()) {
                 continue;
             }
 
             // batches with the same format are next to each other
-            if (batch.key.format != format) {
-                format = batch.key.format;
-                isUsable = LightPipelines.INSTANCE.use(pass, LightPipelines.INSTANCE.entityIllumination(format, translucent));
-
-                if (isUsable) {
-                    EntityGeometry.INSTANCE.bindVertices(pass);
-                }
+            if (batch.key.format() != format) {
+                format = batch.key.format();
+                isUsable = EntityGeometry.usePipeline(pass, LightPipelines.entityIllumination(format, translucent));
             }
 
             if (isUsable) {
@@ -181,7 +177,7 @@ public final class EntityIllumination {
     private static void drawBatch(RenderPass pass, EntityBatch batch) {
         batch.bindTexture(pass);
 
-        for (int part = 0; part < batch.getSize(); part++) {
+        for (int part = 0; part < batch.size(); part++) {
             EntityGeometry.Entry entity = batch.entry(part);
             Slot slot = SLOTS.get(entity.entityId);
 
@@ -192,11 +188,11 @@ public final class EntityIllumination {
             Vec3 center = entity.bounds.getCenter();
             float strength = AmbientLight.BOUNCE_GAIN * VibrancySettings.globalIlluminationStrength * strengthAt(center.x, center.y, center.z);
 
-            PushConstants.INSTANCE.begin()
+            PushConstants.begin()
                     .vec4(slot.row, strength, 0.0F, 0.0F)
                     .push(pass);
             batch.collect(part);
-            QuadDraws.INSTANCE.draw(pass);
+            QuadDraws.draw(pass);
         }
     }
 }

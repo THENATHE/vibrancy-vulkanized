@@ -97,7 +97,7 @@ public final class BlockLightStorage implements AutoCloseable {
         for (RaytracedLight light : raytracedLights.values()) {
             if (light.reaches(section)) {
                 light.collectDirty = true;
-                BlockLightRenderer.INSTANCE.invalidate(light);
+                BlockLightRenderer.invalidate(light);
             }
         }
     }

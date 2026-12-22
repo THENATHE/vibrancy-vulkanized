@@ -18,7 +18,7 @@ final class SurfaceCollector {
     SectionMesh.SurfaceReader into(SectionSurfaces.Builder surfaces) {
         return (state, x, y, z, corners, uvs, tint) -> {
             BlockLightType.Subtle.Info glow = glows.get(state);
-            surfaces.add(x, y, z, corners, uvs, tint, glow == null ? 0 : glow.color);
+            surfaces.add(x, y, z, corners, uvs, tint, glow == null ? 0 : glow.color());
         };
     }
 
@@ -37,8 +37,8 @@ final class SurfaceCollector {
                 light = lamps.get(state);
             }
             if (light != null) {
-                builder.addLamp(new SectionSurfaces.Lamp(x + light.offset.x(), y + light.offset.y(), z + light.offset.z(),
-                        light.radius, light.color.x(), light.color.y(), light.color.z()));
+                builder.addLamp(new SectionSurfaces.Lamp(x + light.offset().x(), y + light.offset().y(), z + light.offset().z(),
+                        light.radius(), light.color().x(), light.color().y(), light.color().z()));
             }
         }
 

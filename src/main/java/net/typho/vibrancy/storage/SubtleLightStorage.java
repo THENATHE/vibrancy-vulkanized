@@ -167,12 +167,12 @@ public final class SubtleLightStorage {
             rendered = 0;
         }
 
-        if (visible.isEmpty() || !LightPipelines.INSTANCE.use(pass, LightPipelines.INSTANCE.subtleLight(translucent))) {
+        if (visible.isEmpty() || !LightPipelines.use(pass, LightPipelines.subtleLight(translucent))) {
             return;
         }
 
-        BlockLightRenderer.INSTANCE.bindTerrainTextures(pass);
-        QuadIndices.INSTANCE.bind(pass);
+        BlockLightRenderer.bindTerrainTextures(pass);
+        QuadIndices.bind(pass);
         SubtleLightAtlas.Page page = null;
 
         for (SubtleLightSection section : visible) {

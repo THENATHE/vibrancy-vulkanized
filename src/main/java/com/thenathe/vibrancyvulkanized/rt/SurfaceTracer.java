@@ -457,12 +457,12 @@ public final class SurfaceTracer implements AutoCloseable {
         if (jobs.count() == 0) {
             return;
         }
-        if (!LightPipelines.INSTANCE.use(pass, pipeline)) {
+        if (!LightPipelines.use(pass, pipeline)) {
             throw new IllegalStateException("the graphics driver rejected the shader " + pipeline.getLocation());
         }
 
         VoxelSun sun = inputs.sources.sun();
-        PushConstants constants = PushConstants.INSTANCE.begin();
+        PushConstants constants = PushConstants.begin();
         if (jobs == replaced || jobs == faded) {
             constants.longs(inputs.litSections, 0L)
                     .longs(jobs.address, 0L)
@@ -470,9 +470,9 @@ public final class SurfaceTracer implements AutoCloseable {
         } else {
             constants.longs(inputs.structures.sceneAddress(), inputs.structures.sectionTableAddress())
                     .longs(jobs.address, inputs.lamps)
-                    .vec4(sun == null ? 0 : sun.getX(), sun == null ? 1 : sun.getY(), sun == null ? 0 : sun.getZ(), 0);
+                    .vec4(sun == null ? 0 : sun.x(), sun == null ? 1 : sun.y(), sun == null ? 0 : sun.z(), 0);
         }
-        constants.vec4(sun == null ? 0 : sun.getRed(), sun == null ? 0 : sun.getGreen(), sun == null ? 0 : sun.getBlue(), inputs.sources.glowBrightness())
+        constants.vec4(sun == null ? 0 : sun.red(), sun == null ? 0 : sun.green(), sun == null ? 0 : sun.blue(), inputs.sources.glowBrightness())
                 .push(pass);
         pass.draw(jobs.count() * 6, 1, 0, 0);
     }

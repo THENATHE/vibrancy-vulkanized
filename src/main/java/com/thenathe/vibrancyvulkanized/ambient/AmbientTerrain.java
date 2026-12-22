@@ -77,7 +77,7 @@ public final class AmbientTerrain {
         var compiled = RenderSystem.getCompiledPipelineNullable(PIPELINES.computeIfAbsent(key, AmbientTerrain::create), subpass);
 
         if (compiled == null && key.traced) {
-            RayTracing.INSTANCE.fail(new IllegalStateException("the graphics driver rejected the shader for ray traced global illumination"));
+            RayTracing.fail(new IllegalStateException("the graphics driver rejected the shader for ray traced global illumination"));
             TracedIllumination.stop();
             return replace(pipeline, subpass);
         }

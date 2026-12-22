@@ -36,8 +36,8 @@ public final class VanillaEntityShadows {
         int skyShadowDistance = VibrancySettings.skyLightEntityShadowDistance;
         boolean isInSkyShadowRange = camera.distanceToSqr(state.x, state.y, state.z) < skyShadowDistance * skyShadowDistance;
 
-        if (SkyLight.INSTANCE.isRendered() && isInSkyShadowRange && skyLevel > 0) {
-            Vector3f color = SkyLight.INSTANCE.getLightColor();
+        if (SkyLight.isRendered() && isInSkyShadowRange && skyLevel > 0) {
+            Vector3f color = SkyLight.getLightColor();
             float strength = skyLevel / 4.0F * Math.max(color.x, Math.max(color.y, color.z)) * 10;
 
             if (strength >= 1) {
@@ -60,6 +60,6 @@ public final class VanillaEntityShadows {
     /** Reaches 1 well inside of the light, which keeps the game's shadow from appearing at once on the way out. */
     private static float strengthOf(RaytracedLight light, EntityRenderState state) {
         float distance = (float) Math.sqrt(new Vec3(light.x, light.y, light.z).distanceToSqr(state.x, state.y, state.z));
-        return Math.clamp((1 - distance / light.info.radius) * 4, 0.0F, 1.0F);
+        return Math.clamp((1 - distance / light.info.radius()) * 4, 0.0F, 1.0F);
     }
 }

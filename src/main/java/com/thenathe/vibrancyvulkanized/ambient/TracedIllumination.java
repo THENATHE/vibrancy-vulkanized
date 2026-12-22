@@ -8,7 +8,6 @@ import com.thenathe.vibrancyvulkanized.render.LightFrame;
 import com.thenathe.vibrancyvulkanized.rt.LightSources;
 import com.thenathe.vibrancyvulkanized.rt.RayTracing;
 import java.util.function.LongPredicate;
-import kotlin.Unit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -35,18 +34,18 @@ public final class TracedIllumination {
 
     /** Whether the config screen shows {@code mode} as something that this device can't do. */
     public static boolean isUnavailable(GlobalIllumination mode) {
-        return mode == GlobalIllumination.RAY_TRACED && HardwareRayTracing.INSTANCE.unavailableReason() != null;
+        return mode == GlobalIllumination.RAY_TRACED && HardwareRayTracing.unavailableReason() != null;
     }
 
     /** For the player: why it looks like "On" at the moment. Null if it doesn't. */
     public static Component notice() {
-        Component unavailableReason = HardwareRayTracing.INSTANCE.unavailableReason();
+        Component unavailableReason = HardwareRayTracing.unavailableReason();
 
         if (unavailableReason != null) {
             return Component.translatable("config.vibrancy.globalIllumination.mode.no_ray_tracing", unavailableReason);
         }
 
-        if (RayTracing.getNeedsRestart()) {
+        if (RayTracing.needsRestart()) {
             return Component.translatable("config.vibrancy.globalIllumination.mode.restart");
         }
 
@@ -59,7 +58,7 @@ public final class TracedIllumination {
 
     /** Outside of render passes, after the structure for rays was brought up to date. {@code isVisible} is asked for sections. */
     static void update(LightFrame frame, LightSources sources, LongPredicate isVisible) {
-        var scene = RayTracing.INSTANCE.getIlluminationScene$com_thenathe_vibrancy_vulkanized();
+        var scene = RayTracing.getIlluminationScene();
 
         if (scene == null) {
             stop();
@@ -68,16 +67,13 @@ public final class TracedIllumination {
 
         try {
             var camera = new BlockPos(frame.camera.intX, frame.camera.intY, frame.camera.intZ);
-            scene.updateSurfaces(camera, sources, isVisible::test, (tracer, isChanging) -> {
-                EntityIllumination.update(frame, tracer, isChanging);
-                return Unit.INSTANCE;
-            });
+            scene.updateSurfaces(camera, sources, isVisible, (tracer, isLightChanging) -> EntityIllumination.update(frame, tracer, isLightChanging));
             EntityIllumination.setTexture(scene.getEntityLight());
 
             GpuTextureView surfaceLight = scene.getSurfaceLight();
             light = surfaceLight == null ? null : new Light(surfaceLight, scene.getSurfaceTable());
         } catch (Throwable problem) {
-            RayTracing.INSTANCE.fail(problem);
+            RayTracing.fail(problem);
             stop();
         }
     }

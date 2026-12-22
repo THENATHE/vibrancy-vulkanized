@@ -14,7 +14,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import kotlin.Unit;
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataStorage;
@@ -245,10 +244,7 @@ public final class ShadowMapProvider implements LightShadowProvider {
     private static void draw(RaytracedLight light, ShadowMap map, List<FaceDraws> draws, String type) {
         QuadIndices.upload();
 
-        map.update(() -> "Update light " + type + " shadow map", pass -> {
-            drawFaces(pass, light, map.hasColor, draws);
-            return Unit.INSTANCE;
-        });
+        map.update(() -> "Update light " + type + " shadow map", pass -> drawFaces(pass, light, map.hasColor, draws));
 
         for (FaceDraws draw : draws) {
             draw.list.close();
@@ -280,7 +276,7 @@ public final class ShadowMapProvider implements LightShadowProvider {
                             (float) (region.getOriginX() - light.x),
                             (float) (region.getOriginY() - light.y),
                             (float) (region.getOriginZ() - light.z),
-                            light.info.radius)
+                            light.info.radius())
                     .vec4(draw.face, 0.0F, 0.0F, 0.0F)
                     .push(pass);
             pass.setVertexBuffer(0, resources.getGeometryBuffer().slice());

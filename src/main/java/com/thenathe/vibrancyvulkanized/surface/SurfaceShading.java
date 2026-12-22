@@ -172,7 +172,7 @@ public final class SurfaceShading {
 
         var horizon = camera.fogData.color;
         var glow = sky.sunriseAndSunsetColor;
-        var light = SkyLight.INSTANCE.getLightDirection();
+        var light = SkyLight.getLightDirection();
 
         UNIFORM_DATA.clear();
         putVec4(VibrancySettings.fauxPbrStrength, VibrancySettings.rakingLightStrength, 0.0F, 0.0F);

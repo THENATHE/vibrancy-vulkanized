@@ -13,9 +13,8 @@ import com.thenathe.vibrancyvulkanized.render.PushConstants;
 import com.thenathe.vibrancyvulkanized.render.QuadDraws;
 import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider;
 import com.thenathe.vibrancyvulkanized.render.SkyShadowProvider;
-import com.thenathe.vibrancyvulkanized.render.VisibleTerrainKt;
+import com.thenathe.vibrancyvulkanized.render.VisibleTerrain;
 import com.thenathe.vibrancyvulkanized.surface.SurfaceShading;
-import kotlin.Unit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
@@ -175,34 +174,31 @@ public final class SkyLight {
     }
 
     public static void render(RenderPass pass, LightFrame frame, boolean translucent) {
-        if (!isRendered && !SurfaceShading.INSTANCE.getHasSkySheen()) {
+        if (!isRendered && !SurfaceShading.hasSkySheen()) {
             return;
         }
 
-        var pipeline = isRendered ? LightPipelines.INSTANCE.skyLight(shadows, null, translucent) : LightPipelines.INSTANCE.skySheen(translucent);
+        var pipeline = isRendered ? LightPipelines.skyLight(shadows, null, translucent) : LightPipelines.skySheen(translucent);
 
-        if (!LightPipelines.INSTANCE.use(pass, pipeline)) {
+        if (!LightPipelines.use(pass, pipeline)) {
             return;
         }
 
-        BlockLightRenderer.INSTANCE.bindTerrainTextures(pass);
+        BlockLightRenderer.bindTerrainTextures(pass);
 
         int flags = isRendered ? shadows.bind(pass) : 0;
 
-        VisibleTerrainKt.drawVisibleTerrain(pass, pipeline, translucent, region -> {
-            PushConstants.INSTANCE.begin()
-                    .mat4(shadows.getShadowMatrix())
-                    .vec4(
-                            region.getOriginX() - frame.camera.intX,
-                            region.getOriginY() - frame.camera.intY,
-                            region.getOriginZ() - frame.camera.intZ,
-                            flags
-                    )
-                    .vec4(lightDirection.x, lightDirection.y, lightDirection.z, frame.ageOf(region))
-                    .vec4(lightColor.x, lightColor.y, lightColor.z, region.getId())
-                    .push(pass);
-            return Unit.INSTANCE;
-        });
+        VisibleTerrain.draw(pass, pipeline, translucent, region -> PushConstants.begin()
+                .mat4(shadows.getShadowMatrix())
+                .vec4(
+                        region.getOriginX() - frame.camera.intX,
+                        region.getOriginY() - frame.camera.intY,
+                        region.getOriginZ() - frame.camera.intZ,
+                        flags
+                )
+                .vec4(lightDirection.x, lightDirection.y, lightDirection.z, frame.ageOf(region))
+                .vec4(lightColor.x, lightColor.y, lightColor.z, region.getId())
+                .push(pass));
     }
 
     public static void renderEntities(RenderPass pass, LightFrame frame, boolean translucent) {
@@ -215,19 +211,14 @@ public final class SkyLight {
         VertexFormat format = null;
         boolean isUsable = false;
 
-        // the same as EntityGeometry.drawBatches, without a lambda for everything that differs
-        for (EntityBatch batch : EntityGeometry.INSTANCE.getBatches()) {
-            if (batch.key.isTranslucent != translucent || !batch.getHasLightLevel()) {
+        for (EntityBatch batch : EntityGeometry.getBatches()) {
+            if (batch.key.isTranslucent() != translucent || !batch.hasLightLevel()) {
                 continue;
             }
 
-            if (batch.key.format != format) {
-                format = batch.key.format;
-                isUsable = LightPipelines.INSTANCE.use(pass, LightPipelines.INSTANCE.skyLight(shadows, format, translucent));
-
-                if (isUsable) {
-                    EntityGeometry.INSTANCE.bindVertices(pass);
-                }
+            if (batch.key.format() != format) {
+                format = batch.key.format();
+                isUsable = EntityGeometry.usePipeline(pass, LightPipelines.skyLight(shadows, format, translucent));
             }
 
             if (isUsable) {
@@ -240,7 +231,7 @@ public final class SkyLight {
         batch.bindTexture(pass);
 
         // most are close enough to get all of the light and can be drawn together
-        for (int part = 0; part < batch.getSize(); part++) {
+        for (int part = 0; part < batch.size(); part++) {
             var entity = batch.entry(part);
 
             if (entity.isVisible && entityStrength(entity, camera) == 1f) {
@@ -248,25 +239,25 @@ public final class SkyLight {
             }
         }
 
-        if (!QuadDraws.INSTANCE.isEmpty()) {
+        if (!QuadDraws.isEmpty()) {
             pushEntityConstants(pass, flags, 1f);
-            QuadDraws.INSTANCE.draw(pass);
+            QuadDraws.draw(pass);
         }
 
-        for (int part = 0; part < batch.getSize(); part++) {
+        for (int part = 0; part < batch.size(); part++) {
             var entity = batch.entry(part);
             float strength = entityStrength(entity, camera);
 
             if (entity.isVisible && strength > 0f && strength < 1f) {
                 batch.collect(part);
                 pushEntityConstants(pass, flags, strength);
-                QuadDraws.INSTANCE.draw(pass);
+                QuadDraws.draw(pass);
             }
         }
     }
 
     private static void pushEntityConstants(RenderPass pass, int flags, float strength) {
-        PushConstants.INSTANCE.begin()
+        PushConstants.begin()
                 .mat4(shadows.getShadowMatrix())
                 .vec4(0f, 0f, 0f, flags)
                 .vec4(lightDirection.x, lightDirection.y, lightDirection.z, 0f)

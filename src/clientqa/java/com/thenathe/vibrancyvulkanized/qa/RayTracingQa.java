@@ -554,7 +554,7 @@ public final class RayTracingQa implements FabricClientGameTest {
     /** Turning it on in a game that was started without it is saved, but changes nothing yet. */
     private void restart() {
         check("the game was started with it off", !VibrancySettings.hardwareRayTracing, "");
-        check("it needs a restart", context.computeOnClient(client -> !RayTracing.isAvailable() && RayTracing.getNeedsRestart()), RayTracing.unavailableReason());
+        check("it needs a restart", context.computeOnClient(client -> !RayTracing.isAvailable() && RayTracing.needsRestart()), RayTracing.unavailableReason());
         shapes();
         picture("before");
         pressSwitch("restart-switch");

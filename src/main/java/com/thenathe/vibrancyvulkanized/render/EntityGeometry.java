@@ -120,7 +120,7 @@ public final class EntityGeometry {
 
         public boolean isReachedBy(RaytracedLight light) {
             return CubeShadowProjection.isInRadius(
-                    light.info.radius,
+                    light.info.radius(),
                     bounds.minX - light.x,
                     bounds.minY - light.y,
                     bounds.minZ - light.z,
@@ -590,7 +590,7 @@ public final class EntityGeometry {
      * Binds the vertices of all {@linkplain #getBatches batches}. Has to follow the pipeline, whose vertex format decides how
      * they are read. Every draw is a list of quads from the start of the shared indices.
      */
-    public static void bindVertices(RenderPass pass) {
+    private static void bindVertices(RenderPass pass) {
         GpuBuffer buffer = vertices().currentVertexBuffer;
 
         if (buffer == null) {

@@ -58,28 +58,28 @@ public final class VibrancyDebugInfo implements DebugScreenEntry {
         var lights = new ArrayList<RaytracedLight>();
         Vibrancy.allBlockLightStorages().forEach(storage -> lights.addAll(storage.raytracedLights.values()));
         var subtleSections = SubtleLightStorage.sections.values();
-        long traced = BlockLightRenderer.INSTANCE.getVisible().stream().filter(BlockLightRenderer.INSTANCE::isTraced).count();
+        long traced = BlockLightRenderer.getVisible().stream().filter(BlockLightRenderer::isTraced).count();
 
         displayer.addToGroup(group, "- Sections changed: " + Vibrancy.getSectionsChangedLastFrame());
         displayer.addToGroup(group, "- Draw calls: " + Vibrancy.drawCallsThisFrame + " (" + DrawMode.getCurrent().name().toLowerCase(Locale.ROOT) + ")");
 
         displayer.addToGroup(group, ChatFormatting.UNDERLINE + "Raytraced Lights");
-        displayer.addToGroup(group, "- Collected (this frame): " + BlockLightRenderer.INSTANCE.getCollected()
+        displayer.addToGroup(group, "- Collected (this frame): " + BlockLightRenderer.getCollected()
                 + " (avg. " + average(lights.stream().mapToInt(light -> light.numCollects)) + ")");
-        displayer.addToGroup(group, "- Updated (this frame): " + BlockLightRenderer.INSTANCE.getShadowMaps().getUpdatedMaps()
+        displayer.addToGroup(group, "- Updated (this frame): " + BlockLightRenderer.getShadowMaps().getUpdatedMaps()
                 + " (avg. " + average(lights.stream().mapToInt(light -> light.numUpdates)) + ")");
-        displayer.addToGroup(group, "- Entity shadows: " + EntityShadowMaps.INSTANCE.getCount() + " light(s), " + EntityGeometry.INSTANCE.getLastEntryCount() + " model(s)");
+        displayer.addToGroup(group, "- Entity shadows: " + EntityShadowMaps.getCount() + " light(s), " + EntityGeometry.getLastEntryCount() + " model(s)");
         displayer.addToGroup(group, "- Ray tracing: " + traced + " on screen, " + RayTracing.describe());
-        displayer.addToGroup(group, "- Rendered: " + BlockLightRenderer.INSTANCE.getRendered() + "/" + BlockLightRenderer.INSTANCE.getTotal());
+        displayer.addToGroup(group, "- Rendered: " + BlockLightRenderer.getRendered() + "/" + BlockLightRenderer.getTotal());
 
         displayer.addToGroup(group, ChatFormatting.UNDERLINE + "Smooth Light and Global Illumination");
-        displayer.addToGroup(group, "- " + AmbientLight.INSTANCE.describe());
+        displayer.addToGroup(group, "- " + AmbientLight.describe());
 
         displayer.addToGroup(group, ChatFormatting.UNDERLINE + "Subtle Lights");
         displayer.addToGroup(group, "- Updated (this frame): " + SubtleLightStorage.getUpdated()
                 + " (avg. " + average(subtleSections.stream().mapToInt(section -> section.numUpdates)) + ")");
         displayer.addToGroup(group, "- Rendered: " + SubtleLightStorage.getRendered() + "/" + subtleSections.size()
-                + " (" + SubtleLightAtlas.INSTANCE.getPageCount() + " page(s))");
+                + " (" + SubtleLightAtlas.getPageCount() + " page(s))");
 
         displayer.addToGroup(group, ChatFormatting.UNDERLINE + "Sky Light");
 
@@ -124,7 +124,7 @@ public final class VibrancyDebugInfo implements DebugScreenEntry {
 
             if (light != null) {
                 light.collectDirty = true;
-                BlockLightRenderer.INSTANCE.invalidate(light);
+                BlockLightRenderer.invalidate(light);
             }
         }
     }
@@ -148,7 +148,7 @@ public final class VibrancyDebugInfo implements DebugScreenEntry {
     }
 
     private static List<ClientTooltipComponent> describe(RaytracedLight light) {
-        var shadows = BlockLightRenderer.INSTANCE.getShadowMaps();
+        var shadows = BlockLightRenderer.getShadowMaps();
         ShadowMap solid = shadows.getSolidMap(light);
         ShadowMap translucent = shadows.getTranslucentMap(light);
         int sectionCount = light.getSections().values().stream().mapToInt(List::size).sum();

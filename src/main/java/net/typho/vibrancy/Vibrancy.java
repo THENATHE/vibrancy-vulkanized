@@ -148,7 +148,7 @@ public final class Vibrancy implements ClientModInitializer {
         }
 
         NativeImage image = ((SpriteContentsAccessor) contents).vibrancy$originalImage();
-        NativeImage scaled = SpriteScaling.INSTANCE.scale(image, contents.width(), contents.height(), width, height);
+        NativeImage scaled = SpriteScaling.scale(image, contents.width(), contents.height(), width, height);
         SpriteContents copy = copyWithImage(contents, contents.name(), new FrameSize(width, height), scaled);
         contents.close();
         return copy;
@@ -270,26 +270,26 @@ public final class Vibrancy implements ClientModInitializer {
         }
 
         int skyDistance = SkyLight.isRendered() ? VibrancySettings.skyLightEntityShadowDistance : 0;
-        int blockLightDistance = BlockLightRenderer.INSTANCE.getVisible().isEmpty() ? 0 : VibrancySettings.entityShadowDistance + RaytracedLight.MAX_LIGHT_RADIUS;
-        int litDistance = EntityIllumination.INSTANCE.isActive() ? EntityIllumination.DISTANCE : 0;
+        int blockLightDistance = BlockLightRenderer.getVisible().isEmpty() ? 0 : VibrancySettings.entityShadowDistance + RaytracedLight.MAX_LIGHT_RADIUS;
+        int litDistance = EntityIllumination.isActive() ? EntityIllumination.DISTANCE : 0;
 
-        EntityGeometry.INSTANCE.extract(
+        EntityGeometry.extract(
                 camera,
                 Math.max(skyDistance, blockLightDistance),
                 litDistance,
-                box -> box.distanceToSqr(camera) <= skyDistance * skyDistance || BlockLightRenderer.INSTANCE.reaches(box)
+                box -> box.distanceToSqr(camera) <= skyDistance * skyDistance || BlockLightRenderer.reaches(box)
         );
     }
 
     /** Lets go of all that is worked out from the level again once it is needed. Does nothing if it already has. */
     private static void stop() {
-        AmbientLight.INSTANCE.stop();
-        BlockLightRenderer.INSTANCE.stop();
-        EntityShadowMaps.INSTANCE.close();
-        EntityGeometry.INSTANCE.stop();
+        AmbientLight.stop();
+        BlockLightRenderer.stop();
+        EntityShadowMaps.close();
+        EntityGeometry.stop();
         SubtleLightStorage.stop();
         SkyLight.stop();
-        SurfaceShading.INSTANCE.close();
+        SurfaceShading.close();
     }
 
     /** Everything that needs render passes of its own. */
@@ -304,17 +304,17 @@ public final class Vibrancy implements ClientModInitializer {
 
         LightFrame prepared = createFrame(state);
 
-        EntityGeometry.INSTANCE.build();
-        BlockLightRenderer.INSTANCE.prepare(prepared);
+        EntityGeometry.build();
+        BlockLightRenderer.prepare(prepared);
 
         if (VibrancySettings.subtleLightsEnabled) {
             SubtleLightStorage.prepare(prepared);
         }
 
         SkyLight.prepare(prepared);
-        SurfaceShading.INSTANCE.prepare();
-        AmbientLight.INSTANCE.prepare(prepared, sectionManager);
-        QuadIndices.INSTANCE.upload();
+        SurfaceShading.prepare();
+        AmbientLight.prepare(prepared, sectionManager);
+        QuadIndices.upload();
         // only once all of it worked
         frame = prepared;
     }
@@ -333,7 +333,7 @@ public final class Vibrancy implements ClientModInitializer {
         }
 
         bindSodiumUniforms(pass);
-        BlockLightRenderer.INSTANCE.render(pass, frame, translucent);
+        BlockLightRenderer.render(pass, frame, translucent);
 
         if (VibrancySettings.subtleLightsEnabled) {
             SubtleLightStorage.render(pass, frame, translucent);
@@ -348,9 +348,9 @@ public final class Vibrancy implements ClientModInitializer {
         }
 
         bindSodiumUniforms(pass);
-        BlockLightRenderer.INSTANCE.renderEntities(pass, frame, translucent);
+        BlockLightRenderer.renderEntities(pass, frame, translucent);
         SkyLight.renderEntities(pass, frame, translucent);
-        EntityIllumination.INSTANCE.render(pass, translucent);
+        EntityIllumination.render(pass, translucent);
     }
 
     /**
@@ -369,7 +369,7 @@ public final class Vibrancy implements ClientModInitializer {
             )) {
                 pass.setUniform("WaterMaskSampler", waterMask, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
                 bindSodiumUniforms(pass);
-                TranslucentDepth.INSTANCE.render(pass, frame);
+                TranslucentDepth.render(pass, frame);
                 renderTerrain(pass, true);
                 renderEntities(pass, true);
             }
@@ -391,7 +391,7 @@ public final class Vibrancy implements ClientModInitializer {
     }
 
     private static void endFrame() {
-        EntityGeometry.INSTANCE.endFrame();
+        EntityGeometry.endFrame();
         frame = null;
         translucentPass = null;
     }
@@ -413,18 +413,18 @@ public final class Vibrancy implements ClientModInitializer {
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(minecraft -> {
-            BlockLightRenderer.INSTANCE.close();
+            BlockLightRenderer.close();
             SkyLight.getShadows().close();
-            EntityGeometry.INSTANCE.close();
-            SubtleLightAtlas.INSTANCE.close();
-            AmbientLight.INSTANCE.stop();
-            SurfaceShading.INSTANCE.close();
+            EntityGeometry.close();
+            SubtleLightAtlas.close();
+            AmbientLight.stop();
+            SurfaceShading.close();
         });
 
         // also called on the server's thread in singleplayer
         CommonLifecycleEvents.TAGS_LOADED.register((registries, client) -> Minecraft.getInstance().execute(BlockLightInfoLoader::onTagsLoaded));
 
-        RayTracing.INSTANCE.init();
+        RayTracing.init();
 
         registerReloadListeners();
     }
@@ -465,12 +465,12 @@ public final class Vibrancy implements ClientModInitializer {
         resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader.INSTANCE);
         resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader.INSTANCE);
         resources.registerReloadListener(id("entity_materials"), EntityMaterials.INSTANCE);
-        resources.registerReloadListener(id("surfaces"), SurfaceFiles.INSTANCE);
+        resources.registerReloadListener(id("surfaces"), new SurfaceFiles());
         resources.registerReloadListener(retryShaders, (ResourceManagerReloadListener) manager -> {
-            LightPipelines.INSTANCE.retry();
-            EntityGeometry.INSTANCE.retry();
-            AmbientTerrain.INSTANCE.retry();
-            SurfaceShading.INSTANCE.retry();
+            LightPipelines.retry();
+            EntityGeometry.retry();
+            AmbientTerrain.retry();
+            SurfaceShading.retry();
         });
         resources.addListenerOrdering(ResourceReloaderKeys.Client.SHADERS, retryShaders);
     }

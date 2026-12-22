@@ -49,7 +49,7 @@ final class BlockKindReader {
                 state.getLightEmission(),
                 surfaceColor(state),
                 state.getBlock() instanceof BeaconBeamBlock glass ? glass.getColor() & 0xFFFFFF : VoxelKind.NO_TINT,
-                subtleLight == null ? 0 : subtleLight.color & 0xFFFFFF,
+                subtleLight == null ? 0 : subtleLight.color() & 0xFFFFFF,
                 lightOf(state)
         );
     }
@@ -62,9 +62,9 @@ final class BlockKindReader {
         }
 
         return new VoxelLight(
-                info.color.x(), info.color.y(), info.color.z(),
-                info.radius,
-                info.offset.x(), info.offset.y(), info.offset.z()
+                info.color().x(), info.color().y(), info.color().z(),
+                info.radius(),
+                info.offset().x(), info.offset().y(), info.offset().z()
         );
     }
 

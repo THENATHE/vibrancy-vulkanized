@@ -296,15 +296,15 @@ public final class AmbientLight {
     /** The last one that was used, unless it has changed enough to be seen. Null while there is no light from the sky. */
     private static VoxelSun currentSun() {
         // an End flash is over before its light could be worked out
-        if (!SkyLight.INSTANCE.isRendered() || level.dimensionType().hasEndFlashes()) {
+        if (!SkyLight.isRendered() || level.dimensionType().hasEndFlashes()) {
             return null;
         }
 
         VoxelSun old = options == null ? null : options.sun();
 
         float skyBrightness = Minecraft.getInstance().gameRenderer.gameRenderState().lightmapRenderState.skyFactor;
-        Vector3f direction = SkyLight.INSTANCE.getLightDirection();
-        Vector3f color = new Vector3f(SkyLight.INSTANCE.getLightColor()).mul(SUN_GAIN * skyBrightness);
+        Vector3f direction = SkyLight.getLightDirection();
+        Vector3f color = new Vector3f(SkyLight.getLightColor()).mul(SUN_GAIN * skyBrightness);
 
         if (old != null) {
             float cosine = old.x() * direction.x + old.y() * direction.y + old.z() * direction.z;
@@ -507,7 +507,7 @@ public final class AmbientLight {
 
     /** Called whenever something in a section looks different, which includes its light. */
     public static void sectionChanged(int x, int y, int z) {
-        RayTracing.INSTANCE.sectionChanged(x, y, z);
+        RayTracing.sectionChanged(x, y, z);
 
         if (worker != null) {
             Section section = SECTIONS.get(SectionPos.asLong(x, y, z));

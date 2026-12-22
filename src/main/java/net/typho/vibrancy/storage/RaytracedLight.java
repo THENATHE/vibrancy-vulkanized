@@ -108,7 +108,7 @@ public class RaytracedLight implements AutoCloseable {
     }
 
     /** Set every frame, see {@link RayBudget}. */
-    public boolean getWantsRays() {
+    public boolean wantsRays() {
         return wantsRays;
     }
 
@@ -146,14 +146,14 @@ public class RaytracedLight implements AutoCloseable {
         return sections;
     }
 
-    public boolean getHasTranslucentDraws() {
+    public boolean hasTranslucentDraws() {
         return hasTranslucentDraws;
     }
 
     @Override
     public void close() {
         count--;
-        BlockLightRenderer.INSTANCE.release(this);
+        BlockLightRenderer.release(this);
         closeDraws();
     }
 
@@ -179,7 +179,7 @@ public class RaytracedLight implements AutoCloseable {
     /** {@code frame} counts up by one with every frame. A light that just came into view doesn't have to fade in. */
     public void updateLimitFade(float target, long frame, float seconds) {
         if (lastVisible == frame - 1) {
-            limitFade = LightLimit.INSTANCE.approach(limitFade, target, seconds);
+            limitFade = LightLimit.approach(limitFade, target, seconds);
         } else {
             limitFade = target;
             tracedShare = null;
@@ -200,7 +200,7 @@ public class RaytracedLight implements AutoCloseable {
 
     /** Whether any part of a section can be lit. Sections keep a block of slack for models that reach out of them. */
     public boolean reaches(RenderSection section) {
-        return CubeShadowProjection.INSTANCE.isInRadius(
+        return CubeShadowProjection.isInRadius(
                 info.radius(),
                 section.getOriginX() - 1 - x,
                 section.getOriginY() - 1 - y,
@@ -335,12 +335,12 @@ public class RaytracedLight implements AutoCloseable {
                 int mask = SectionRenderDataUnsafe.getSliceMask(pMeshData) & facings;
 
                 if (mask != 0) {
-                    DrawList.Builder.INSTANCE.add(pMeshData, mask);
+                    DrawList.Builder.add(pMeshData, mask);
                 }
             }
         }
 
-        return DrawList.Builder.INSTANCE.build();
+        return DrawList.Builder.build();
     }
 
     /** Colour for this frame, flickering lights change it a little over time. */
@@ -358,7 +358,7 @@ public class RaytracedLight implements AutoCloseable {
     }
 
     private float entityShadowRow() {
-        return entityShadows == null ? 0f : entityShadows.index;
+        return entityShadows == null ? 0f : entityShadows.index();
     }
 
     private static float specularStrength() {
@@ -371,7 +371,7 @@ public class RaytracedLight implements AutoCloseable {
     }
 
     private boolean setScissor(RenderPass pass, LightFrame frame) {
-        var rect = ScissorRect.Companion.aroundCube(
+        var rect = ScissorRect.aroundCube(
                 frame.viewProjection,
                 (float) (x - frame.camera.x),
                 (float) (y - frame.camera.y),
@@ -385,7 +385,7 @@ public class RaytracedLight implements AutoCloseable {
             return false;
         }
 
-        pass.enableScissor(rect.x, rect.y, rect.width, rect.height);
+        pass.enableScissor(rect.x(), rect.y(), rect.width(), rect.height());
         return true;
     }
 
@@ -395,7 +395,7 @@ public class RaytracedLight implements AutoCloseable {
             return false;
         }
 
-        int flags = BlockLightRenderer.INSTANCE.bindShadows(pass, this, shadows);
+        int flags = BlockLightRenderer.bindShadows(pass, this, shadows);
         Vector3f color = color(frame, share);
 
         for (RegionDraws inRegion : draws) {
@@ -407,7 +407,7 @@ public class RaytracedLight implements AutoCloseable {
                 continue;
             }
 
-            PushConstants constants = PushConstants.INSTANCE.begin()
+            PushConstants constants = PushConstants.begin()
                     .vec4(
                             region.getOriginX() - frame.camera.intX,
                             region.getOriginY() - frame.camera.intY,
@@ -424,7 +424,7 @@ public class RaytracedLight implements AutoCloseable {
                     .vec4(frame.ageOf(region), region.getId(), VibrancySettings.specularExponent, entityShadowRow());
             shadows.writeShadowData(constants, this);
             constants.push(pass);
-            BlockLightRenderer.INSTANCE.bindGeometry(pass, resources.getGeometryBuffer());
+            BlockLightRenderer.bindGeometry(pass, resources.getGeometryBuffer());
             list.draw(pass);
         }
 
@@ -436,32 +436,29 @@ public class RaytracedLight implements AutoCloseable {
             return;
         }
 
-        int flags = BlockLightRenderer.INSTANCE.bindShadows(pass, this, shadows);
+        int flags = BlockLightRenderer.bindShadows(pass, this, shadows);
         Vector3f color = color(frame, share);
         VertexFormat format = null;
         boolean isUsable = false;
 
-        // the same as EntityGeometry.drawBatches, which can't be left from the middle
-        for (EntityBatch batch : EntityGeometry.INSTANCE.getBatches()) {
-            if (batch.key.isTranslucent != translucent) {
+        for (EntityBatch batch : EntityGeometry.getBatches()) {
+            if (batch.key.isTranslucent() != translucent) {
                 continue;
             }
 
-            if (batch.key.format != format) {
-                format = batch.key.format;
-                isUsable = LightPipelines.INSTANCE.use(pass, LightPipelines.INSTANCE.blockLight(shadows, format, translucent));
+            if (batch.key.format() != format) {
+                format = batch.key.format();
+                isUsable = EntityGeometry.usePipeline(pass, LightPipelines.blockLight(shadows, format, translucent));
 
-                if (isUsable) {
-                    EntityGeometry.INSTANCE.bindVertices(pass);
-                } else if (shadows != BlockLightRenderer.INSTANCE.getShadowMaps()) {
+                if (!isUsable && shadows != BlockLightRenderer.getShadowMaps()) {
                     // frees what the shader reads, so the rest has to come from the shadow map, which is drawn with next
-                    BlockLightRenderer.INSTANCE.giveUpRays();
+                    BlockLightRenderer.giveUpRays();
                     return;
                 }
             }
 
             if (isUsable && collectLit(batch, translucent)) {
-                PushConstants constants = PushConstants.INSTANCE.begin()
+                PushConstants constants = PushConstants.begin()
                         .vec4(0f, 0f, 0f, info.radius())
                         .vec4(
                                 (float) (x - frame.camera.x),
@@ -475,24 +472,24 @@ public class RaytracedLight implements AutoCloseable {
                 constants.push(pass);
                 batch.bindTexture(pass);
                 batch.bindMaterial(pass);
-                QuadDraws.INSTANCE.draw(pass);
+                QuadDraws.draw(pass);
             }
         }
     }
 
     /** Adds the parts of all lit entities to {@link QuadDraws}. Returns false if there are none. */
     private boolean collectLit(EntityBatch batch, boolean translucent) {
-        for (int part = 0; part < batch.getSize(); part++) {
+        for (int part = 0; part < batch.size(); part++) {
             if (isLit(batch.entry(part), translucent)) {
                 batch.collect(part);
             }
         }
 
-        return !QuadDraws.INSTANCE.isEmpty();
+        return !QuadDraws.isEmpty();
     }
 
     private boolean isAnyLit(boolean translucent) {
-        for (EntityGeometry.Entry entity : EntityGeometry.INSTANCE.getEntries()) {
+        for (EntityGeometry.Entry entity : EntityGeometry.getEntries()) {
             if (isLit(entity, translucent)) {
                 return true;
             }

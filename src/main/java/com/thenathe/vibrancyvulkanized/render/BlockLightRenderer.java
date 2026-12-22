@@ -16,7 +16,6 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import kotlin.Unit;
 import net.caffeinemc.mods.sodium.api.texture.SpriteUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -97,7 +96,8 @@ public final class BlockLightRenderer {
     private static ShadowMap noMaterialMap() {
         if (noMaterialMap == null) {
             noMaterialMap = new ShadowMap(1, 1, true, "No material");
-            noMaterialMap.update(() -> "Clear missing material", new Vector4f(0.0F), pass -> Unit.INSTANCE);
+            noMaterialMap.update(() -> "Clear missing material", new Vector4f(0.0F), pass -> {
+            });
         }
 
         return noMaterialMap;
@@ -185,15 +185,15 @@ public final class BlockLightRenderer {
     private static void updateShadows(LightFrame frame) {
         boolean wasRayTracing = shadows != shadowMaps;
 
-        if (RayTracing.INSTANCE.provider(shadowMaps) == null) {
+        if (RayTracing.provider(shadowMaps) == null) {
             // global illumination can need the terrain without any light doing so
-            RayTracing.INSTANCE.update(List.of(), List.of(), frame);
+            RayTracing.update(List.of(), List.of(), frame);
         } else {
-            RayTracing.INSTANCE.update(chooseTraced(), visible, frame);
+            RayTracing.update(chooseTraced(), visible, frame);
         }
 
         // asked again, as it can fail in the update
-        LightShadowProvider tracing = RayTracing.INSTANCE.provider(shadowMaps);
+        LightShadowProvider tracing = RayTracing.provider(shadowMaps);
         shadows = tracing == null ? shadowMaps : tracing;
 
         if (shadows == shadowMaps) {
@@ -219,7 +219,7 @@ public final class BlockLightRenderer {
             distances.add(light.distanceSquared);
         }
 
-        int nearest = RayBudget.INSTANCE.count(distances, VibrancySettings.maxRayTracedLights, VibrancySettings.rayTracedLightDistance);
+        int nearest = RayBudget.count(distances, VibrancySettings.maxRayTracedLights, VibrancySettings.rayTracedLightDistance);
 
         for (int index = 0; index < lights.size(); index++) {
             lights.get(index).setWantsRays(index < nearest);
@@ -228,7 +228,7 @@ public final class BlockLightRenderer {
         List<RaytracedLight> traced = new ArrayList<>(lights.subList(0, nearest));
 
         for (RaytracedLight light : visible) {
-            if (!light.getWantsRays() && tracedShare(light, 0.0F) > 0.0F) {
+            if (!light.wantsRays() && tracedShare(light, 0.0F) > 0.0F) {
                 traced.add(light);
             }
         }
@@ -244,7 +244,7 @@ public final class BlockLightRenderer {
             List<RaytracedLight> mapped = new ArrayList<>();
 
             for (RaytracedLight light : visible) {
-                if (!light.getWantsRays() || !shadows.isReady(light) || tracedShare(light, 1.0F) < 1.0F) {
+                if (!light.wantsRays() || !shadows.isReady(light) || tracedShare(light, 1.0F) < 1.0F) {
                     mapped.add(light);
                 }
             }
@@ -253,7 +253,7 @@ public final class BlockLightRenderer {
             Set<RaytracedLight> withoutRays = new LinkedHashSet<>(mapped);
 
             for (RaytracedLight light : lights) {
-                if (!light.getWantsRays()) {
+                if (!light.wantsRays()) {
                     withoutRays.add(light);
                 }
             }
@@ -264,8 +264,8 @@ public final class BlockLightRenderer {
         }
 
         for (RaytracedLight light : visible) {
-            light.setTracedShare(RayBudget.INSTANCE.share(
-                    light.getTracedShare(), light.getWantsRays(), shadows.isReady(light), shadowMaps.isReady(light), frameSeconds));
+            light.setTracedShare(RayBudget.share(
+                    light.getTracedShare(), light.wantsRays(), shadows.isReady(light), shadowMaps.isReady(light), frameSeconds));
         }
     }
 
@@ -286,7 +286,7 @@ public final class BlockLightRenderer {
 
         for (RaytracedLight light : visible) {
             if (light.distanceSquared <= distance * distance && CubeShadowProjection.isInRadius(
-                    light.info.radius,
+                    light.info.radius(),
                     box.minX - light.x,
                     box.minY - light.y,
                     box.minZ - light.z,
@@ -323,14 +323,14 @@ public final class BlockLightRenderer {
     }
 
     private static boolean isDrawn(RaytracedLight light, LightShadowProvider provider, boolean translucent) {
-        return (!translucent || light.getHasTranslucentDraws()) && shareOf(light, provider) > 0.0F;
+        return (!translucent || light.hasTranslucentDraws()) && shareOf(light, provider) > 0.0F;
     }
 
     private static void render(RenderPass pass, LightFrame frame, LightShadowProvider provider, boolean translucent) {
         RenderPipeline pipeline = LightPipelines.blockLight(provider, null, translucent);
 
         if (!LightPipelines.use(pass, pipeline)) {
-            if (provider != shadowMaps && !SurfaceShading.INSTANCE.isUsedBy(pipeline)) {
+            if (provider != shadowMaps && !SurfaceShading.isUsedBy(pipeline)) {
                 giveUpRays();
             }
 
@@ -364,7 +364,7 @@ public final class BlockLightRenderer {
 
     /** For when the driver rejected one of the shaders with rays. Everything has shadow maps from then on. */
     public static void giveUpRays() {
-        RayTracing.INSTANCE.fail(new IllegalStateException("the graphics driver rejected the ray tracing shader"));
+        RayTracing.fail(new IllegalStateException("the graphics driver rejected the ray tracing shader"));
     }
 
     /** Only for {@link RaytracedLight#render}. */
@@ -434,7 +434,7 @@ public final class BlockLightRenderer {
 
     /** Frees everything that is kept for lights, until the next {@link #prepare}. */
     public static void stop() {
-        RayTracing.INSTANCE.close();
+        RayTracing.close();
         shadows = shadowMaps;
         visible.clear();
         shadowMaps.close();
@@ -456,6 +456,6 @@ public final class BlockLightRenderer {
 
         pass.setUniform("u_BlockTex", textures.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView(), sampler);
         pass.setUniform("u_MaterialTex", textures.getTexture(Vibrancy.materialAtlasLocation).textureView(), sampler);
-        SurfaceShading.INSTANCE.bind(pass);
+        SurfaceShading.bind(pass);
     }
 }

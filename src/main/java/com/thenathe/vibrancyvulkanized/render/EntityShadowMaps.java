@@ -12,7 +12,6 @@ import com.thenathe.vibrancyvulkanized.VibrancySettings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import kotlin.Unit;
 import net.typho.vibrancy.storage.RaytracedLight;
 import net.typho.vibrancy.util.ShadowMap;
 import org.jspecify.annotations.Nullable;
@@ -164,10 +163,7 @@ public final class EntityShadowMaps {
     private static void draw(ShadowMap maps, LightFrame frame) {
         boolean isTint = maps.hasColor;
 
-        maps.update(() -> isTint ? "Update light entity tint maps" : "Update light entity shadow maps", pass -> {
-            drawBatches(pass, isTint, frame);
-            return Unit.INSTANCE;
-        });
+        maps.update(() -> isTint ? "Update light entity tint maps" : "Update light entity shadow maps", pass -> drawBatches(pass, isTint, frame));
     }
 
     private static void drawBatches(RenderPass pass, boolean isTint, LightFrame frame) {
@@ -224,7 +220,7 @@ public final class EntityShadowMaps {
                             (float) (frame.camera.x - light.x),
                             (float) (frame.camera.y - light.y),
                             (float) (frame.camera.z - light.z),
-                            light.info.radius)
+                            light.info.radius())
                     .vec4(face, isTint ? EntityGeometry.CUTOUT : batch.getShadowCutoff(), 0.0F, 0.0F)
                     .push(pass);
             QuadDraws.draw(pass);
