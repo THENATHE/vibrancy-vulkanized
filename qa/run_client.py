@@ -184,15 +184,26 @@ def client_environment(display):
 
 
 def start_xvfb():
-    display = free_display()
-    server = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1920x1080x24", "-nolisten", "tcp"],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(100):
-        if Path(f"/tmp/.X11-unix/X{display}").exists():
-            return server, display
-        time.sleep(0.1)
-    server.terminate()
-    raise SystemExit(f"Xvfb :{display} didn't start")
+    for _ in range(10):
+        display = free_display()
+        server = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1920x1080x24", "-nolisten", "tcp"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            time.sleep(0.1)
+            # it exits when a client that started at the same moment took the display first
+            if server.poll() is not None:
+                break
+            if Path(f"/tmp/.X11-unix/X{display}").exists() and lock_owner(display) == server.pid:
+                return server, display
+        server.terminate()
+    raise SystemExit("Xvfb didn't start")
+
+
+def lock_owner(display):
+    try:
+        return int(Path(f"/tmp/.X{display}-lock").read_text())
+    except (OSError, ValueError):
+        return None
 
 
 def start_gamescope():

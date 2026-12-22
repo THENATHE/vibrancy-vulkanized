@@ -48,7 +48,7 @@ internal class TracedSurfaces(private val memory: DeviceMemory) : AutoCloseable 
         /** Times that light is passed on between surfaces before what gets to each texel is worked out. */
         const val BOUNCES = 2
         /** Times that rays are sent from every texel, each time in other directions. */
-        const val ROUNDS = 4
+        const val ROUNDS = 12
 
         /** How brightly lamps and the sun shine on surfaces. */
         const val LIGHT = 0
