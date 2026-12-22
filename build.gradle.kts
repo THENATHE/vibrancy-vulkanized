@@ -1,6 +1,5 @@
 plugins {
     id("net.fabricmc.fabric-loom") version "1.19.7"
-    kotlin("jvm") version "2.4.0"
 }
 
 version = property("mod_version") as String
@@ -31,7 +30,6 @@ dependencies {
     minecraft("com.mojang:minecraft:${property("minecraft_version")}")
     implementation("net.fabricmc:fabric-loader:${property("loader_version")}")
     implementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_api_version")}")
-    implementation("maven.modrinth:fabric-language-kotlin:${property("fabric_language_kotlin_version")}")
     implementation("net.caffeinemc:sodium-fabric:${property("sodium_version")}")
 
     // optional, only its config button is used
@@ -47,10 +45,6 @@ dependencies {
 java {
     withSourcesJar()
     toolchain.languageVersion = JavaLanguageVersion.of(25)
-}
-
-kotlin {
-    jvmToolchain(25)
 }
 
 tasks.withType<JavaCompile>().configureEach {

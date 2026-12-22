@@ -23,7 +23,6 @@ eclipse
 run
 runs
 
-.kotlin/*
 .env
 # written by unit tests that load the game
 /logs

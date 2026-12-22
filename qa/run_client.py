@@ -4,8 +4,8 @@ Usage: python3 -I qa/run_client.py <label> <scenario> [--api vulkan|opengl] [--v
                                    [--extra-jar PATH ...] [--prop KEY=VALUE ...]
                                    [--pack PATH ...] [--jvm-arg=ARG ...] [--heap SIZE] [--processors N]
 
-Scenarios are listed in src/clientqa/.../VibrancyQa.java. The client has Fabric API, Fabric Language Kotlin, Sodium, the
-mod and the QA driver.
+Scenarios are listed in src/clientqa/.../VibrancyQa.java. The client has Fabric API, Sodium, the mod and the QA
+driver.
 
 The client starts its own Xvfb on a free display (:120 and up) with an environment that has no Wayland variables,
 X11 forced for SDL and GLFW, and a private empty XDG_RUNTIME_DIR, so no window can open on the desktop session.
@@ -48,7 +48,6 @@ parser.add_argument("--max-fps", type=int, default=60)
 parser.add_argument("--username", default="VibrancyTester")
 parser.add_argument("--extra-jar", action="append", default=[])
 parser.add_argument("--pack", action="append", default=[], help="a resource pack to have switched on from the start, topmost last")
-parser.add_argument("--kotlin-jar", help="a Fabric Language Kotlin jar in place of the one built against")
 parser.add_argument("--prop", action="append", default=[])
 parser.add_argument("--jvm-prop", action="append", default=[], help="KEY=VALUE for a system property of the mod, such as vibrancy.rt.simulateMissing=true")
 parser.add_argument("--setting", action="append", default=[], help="ID=JSON to have in the mod's config file from the start, such as rayTracing.enabled=true")
@@ -87,11 +86,9 @@ for folder in ("config", "saves", "screenshots", "mods", "resourcepacks", "qa-ou
     if (game / folder).exists():
         shutil.rmtree(game / folder)
 (game / "mods").mkdir(parents=True)
-kotlin = Path(args.kotlin_jar) if args.kotlin_jar else artifact("maven.modrinth", "fabric-language-kotlin", "1.13.12+kotlin.2.4.0")
 mods = [Path(args.qa_jar),
         artifact("net.fabricmc.fabric-api", "fabric-api", "0.169.2+26.4"),
         artifact("net.fabricmc.fabric-api", "fabric-client-gametest-api-v1", "6.0.25+fae1020b72"),
-        kotlin,
         artifact("net.caffeinemc", "sodium-fabric", "0.9.4+mc26.4"),
         Path(args.mod_jar)]
 mods += [Path(extra) for extra in args.extra_jar]
