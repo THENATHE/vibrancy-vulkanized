@@ -70,7 +70,7 @@ These depend on driver, Sodium or Minecraft behaviour that was not checked.
 ### Priority A: needed for a usable release
 
 **A1. Configuration and a master switch.** Size M.
-Source: tip, `VibrancyConfig.kt`, `VibrancyModMenuCompat.kt`, and the existing entries in `vibrancy/lang/`. v6 cannot be tuned or turned off, and the fallback renderer and hardware ray tracing both need settings. Low-end detection must use the device name from the active backend instead of an OpenGL string. Drop options that no longer apply. Fix the three screen errors noted in the comparison. **Needs decision D1.**
+Source: tip, `VibrancyConfig.kt`, `VibrancyModMenuCompat.kt`, and the existing entries in `vibrancy/lang/`. v6 cannot be tuned or turned off, and the fallback renderer and hardware ray tracing both need settings. Low-end detection must use the device name from the active backend instead of an OpenGL string. Drop options that no longer apply. Fix the three screen errors noted in the comparison. Decided, see D1.
 
 **A2. Light limit and distance ordering.** Size S.
 Source: `block/impl/RayPointLightType.kt` (release lines 47-52). Cull, sort by distance, take the nearest *n*. In v6 lights are stored per region, so a global list has to be built first. This is also the largest optimization.
@@ -79,7 +79,7 @@ Source: `block/impl/RayPointLightType.kt` (release lines 47-52). Cull, sort by d
 Source: `fogFade` in Big Shot Lib's `fog.glsl` (MIT) and its use in `include/fragment.glsl`. Use Minecraft's own fog functions and fog uniforms directly; the library is not needed.
 
 **A4. Tolerant loading and the 4.3.8 resource format.** Size M.
-Source: tip, `block/BlockLightInfoLoader.kt`, `BlockLightRegistry.kt`. Read `rtx/block_lights/by_block/` and `by_block_tag/`, treat `vibrancy:raytraced_point` as `vibrancy:raytraced`, and accept `flicker`, `shape` and `offset`. This restores existing packs, Create data, glowing ores and coloured candles. A specific block file should win over a tag. **See decision D4.**
+Source: tip, `block/BlockLightInfoLoader.kt`, `BlockLightRegistry.kt`. Read `rtx/block_lights/by_block/` and `by_block_tag/`, treat `vibrancy:raytraced_point` as `vibrancy:raytraced`, and accept `flicker`, `shape` and `offset`. This restores existing packs, Create data, glowing ores and coloured candles. A specific block file should win over a tag. Decided, see D4.
 
 **A5. Missing block data.** Size S.
 Restore amethyst cluster, crying obsidian, enchanting table and the 15 coloured candles.
@@ -111,11 +111,11 @@ Source: `Vibrancy.kt` in the tip. Replace the storage buffer test with checks fo
 
 ### Priority C: optional
 
-**C1. Sable, Flywheel and Create behaviour.** Size M each. Depends on 26.4 versions existing. **Needs decision D2.**
+**C1. Sable, Flywheel and Create behaviour.** Size M each. Depends on 26.4 versions existing. Deferred, see D2.
 
 **C2. Texel-exact shadows as a quality option.** Size L. Source: tip, `blit.fsh`, `VoxelGridBuffer.kt`. Largely overtaken if hardware ray tracing works. The grid idea may still serve a software path. Fix its flaws first (below).
 
-**C3. Inventory lights.** Size L. Source: **release only**. The GUI code it hooks was replaced, so this is a rewrite of the idea. It was off by default and upstream removed it. **Needs decision D3.**
+**C3. Inventory lights.** Size L. Source: **release only**. The GUI code it hooks was replaced, so this is a rewrite of the idea. It was off by default and upstream removed it. Dropped, see D3.
 
 **C4. Worker threads.** Size M. Source: `VibrancyThreadPool.kt`, `SortedAsyncTask.kt`. Useful for section scans if they show up in profiling.
 
@@ -128,20 +128,31 @@ Source: `Vibrancy.kt` in the tip. Replace the storage buffer test with checks fo
 - `RayPointLightStorage.shouldCollectMeshGeometry`: scans every light for every section.
 - Big Shot Lib as a dependency. v6 removed it on purpose.
 
-## Part 3: Open decisions
+## Part 3: Decisions
 
-Listed for the project owner. None is decided here.
+These were open when the plan was written. The project owner's answers are from 2026-12-21.
 
-| # | Question | Notes |
-|---|---|---|
-| D1 | Which config screen? | YACL with Mod Menu matches 4.3.8 and is already prepared in the build, commented out, but adds a dependency. A screen of our own has none and takes more work. Compatibility with 26.4 was not checked. |
-| D2 | Support Sable, Flywheel, Create? | Each adds a dependency or a mixin into another mod. Create data files alone need neither. |
-| D3 | Bring back inventory lights? | See C3. |
-| D4 | Keep reading the 4.3.8 resource format? | Recommended, since existing packs would otherwise do nothing. |
-| D5 | Declare Iris incompatible? | 4.3.8 did. v6 changes Sodium's vertex format without saying so. |
-| D6 | Keep the two global look changes? | v6 removes directional face shading and hides the End flash from the lightmap. Both could follow the master switch. |
-| D7 | Reduce vanilla block light where coloured light applies? | Neither version does. It would change the look. |
-| D8 | Where does the publish task point? | See below. |
-| D9 | Add a tag for the real 4.3.8 release? | Suggested: `upstream-4.3.8-release` at `b8ea42a3`. |
+| # | Question | Answer | State |
+|---|---|---|---|
+| D1 | Which config screen? | Our own, without a config library | Built, see [settings and resources](changes/settings-and-resources.md) |
+| D2 | Support Sable, Flywheel, Create? | Later, not now | Planned, not built (below) |
+| D3 | Bring back inventory lights? | No. Dropped on purpose | Closed |
+| D4 | Keep reading the 4.3.8 resource format? | Yes | Built |
+| D5 | Declare Iris incompatible? | Yes | Done in `fabric.mod.json` |
+| D6 | Keep the two global look changes? | As settings | Built. Both also follow the master switch |
+| D7 | Reduce vanilla block light where coloured light applies? | A setting instead: leave vanilla light alone (default), or smooth it the way a shader would. Only the picture may change, never the light levels the game uses | The setting is built. The rendering is recorded in `changes/render-features.md` |
+| D8 | Where does the publish task point? | Not asked | Settled by the port, which removed the publishing setup and the link to upstream's issue tracker |
+| D9 | Add a tag for the real 4.3.8 release? | Not asked | `upstream-4.3.8-release` exists |
 
-**D8 must be settled before anyone runs a publish task.** `gradle.properties` has `publish.modrinth=vibrancy`, which is the original author's project. The build also sets the release type to `STABLE`. The upload needs a token with access to that project, so an accident would most likely fail, but the value should be removed. `src/main/templates/fabric.mod.json` also sends users to upstream's issue tracker, so fork bugs would be reported to the original author.
+Also decided:
+
+- Hardware ray tracing is a setting and is off by default.
+- Entity shadows stay shadow maps for now. A later option may let players choose ray traced ones. The setting for it is reserved.
+
+### Planned, not built
+
+- Sable
+- Flywheel
+- Create
+
+There is no code for them and no dependency on them.

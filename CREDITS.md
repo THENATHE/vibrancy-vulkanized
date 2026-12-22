@@ -39,12 +39,18 @@ Vibrancy: Vulkanized is maintained by THENATHE. Fork changes are also under the 
 | [Fabric Language Kotlin](https://github.com/FabricMC/fabric-language-kotlin) | FabricMC | Kotlin support |
 | [Mixin](https://github.com/SpongePowered/Mixin) and [MixinExtras](https://github.com/LlamaLad7/MixinExtras) | SpongePowered; LlamaLad7 | Changes to game code |
 
+## Optional integration
+
+[Mod Menu](https://github.com/TerraformersMC/ModMenu) by TerraformersMC can open the config screen. The mod works without it.
+
+The options in that screen, and much of their wording, follow The Typhothanian's config for Vibrancy 4.3.8.
+
 ## Build and development tools
 
 These appear in the v6 build files: Gradle, Kotlin and KSP, Fabric Loom, [Stonecutter](https://stonecutter.kikugie.dev) and Fletching Table by KikuGie, ModStitch by isXander, Mod Publish Plugin by modmuss50, the dotenv Gradle plugin by klahap, and [spark](https://spark.lucko.me) by lucko for profiling.
 
 ## Referenced by 4.3.8
 
-These are not dependencies of v6. Versions 4.x worked with them, and the fork may again: YetAnotherConfigLib by isXander, Mod Menu by TerraformersMC, Sable by ryanhcode, Create and Flywheel.
+These are not dependencies of v6. Versions 4.x worked with them, and the fork may again: YetAnotherConfigLib by isXander, Sable by ryanhcode, Create and Flywheel.
 
 Each project has its own licence. Update this page when a dependency is added or removed.

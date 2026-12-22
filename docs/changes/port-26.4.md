@@ -295,6 +295,8 @@ Which path is used depends only on `DeviceFeatures` and `DeviceLimits`. Vendor n
 
 ## Open decisions
 
+Numbers 3 to 6 have since been settled, see [settings and resources](settings-and-resources.md).
+
 | # | Question |
 |---|---|
 | 1 | **Strength of water as tinted glass.** The tint map treats water like any translucent block, as v6 does. Lake beds get darker under block light and sky light. The ray tracing prototype does the same. Left as it is so that both change together |

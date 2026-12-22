@@ -27,6 +27,21 @@ In development. Nothing has been released and there is no download. The goals ab
 
 The mod id is `vibrancy_vulkanized`. It declares that it provides `vibrancy`, so it replaces the original and the two cannot be installed together.
 
+## Settings
+
+Press F7 in a world, or use [Mod Menu](https://modrinth.com/mod/modmenu) if you have it. The key can be changed in the game's controls. "Mod Enabled" switches everything off at once.
+
+Settings are saved in `config/vibrancy_vulkanized.json`. Block light files from Vibrancy 4.3.8 resource packs still work; its reflection textures do not.
+
+## Compatibility
+
+- **Iris** is not compatible, and the game will not start with both.
+- **Mod Menu** is optional.
+
+### Planned, not built
+
+Support for Sable, Flywheel and Create. Nothing exists for them yet.
+
 ## Documentation
 
 | If you want to | Read |

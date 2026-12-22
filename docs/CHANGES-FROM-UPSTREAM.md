@@ -8,8 +8,10 @@ Details live in one file per area under `docs/changes/`. This page lists the are
 
 | Area | Record | State |
 |---|---|---|
-| Port to Minecraft 26.4 and to the game's backend-neutral graphics layer | `changes/port-26.4.md` | In progress |
-| Hardware ray tracing | `changes/hardware-ray-tracing.md` | Prototype in progress |
+| Port to Minecraft 26.4 and to the game's backend-neutral graphics layer | [`changes/port-26.4.md`](changes/port-26.4.md) | Written |
+| Settings, config screen, 4.3.8 light packs and missing block data | [`changes/settings-and-resources.md`](changes/settings-and-resources.md) | Written |
+| Further rendering features, including smooth vanilla light | `changes/render-features.md` | In progress |
+| Hardware ray tracing | `changes/hardware-ray-tracing.md` | In progress |
 | Documentation | This folder, plus `README.md` and `CREDITS.md` in the repository root | First version written |
 
 A listed record may not exist yet if its work has not been merged. Add a row here when a new area starts.
