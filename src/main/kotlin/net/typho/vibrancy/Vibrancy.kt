@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
+import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
@@ -276,6 +277,11 @@ object Vibrancy : ClientModInitializer {
             SkyLight.shadows.close()
             EntityGeometry.close()
             SubtleLightAtlas.close()
+        }
+
+        CommonLifecycleEvents.TAGS_LOADED.register { _, _ ->
+            // also called on the server's thread in singleplayer
+            Minecraft.getInstance().execute(BlockLightInfoLoader::onTagsLoaded)
         }
 
         val resources = ResourceLoader.get(PackType.CLIENT_RESOURCES)

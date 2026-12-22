@@ -45,7 +45,7 @@ interface BlockLightType {
 
     object Raytraced : BlockLightType {
         @JvmField
-        val id = Vibrancy.id("raytraced")
+        val id: Identifier = Identifier.fromNamespaceAndPath(Vibrancy.MOD_ID, "raytraced")
         private var loading = mutableMapOf<BlockState, Info>()
         // replaced as a whole, chunk builder threads read it at any time
         @JvmField
@@ -110,7 +110,7 @@ interface BlockLightType {
 
     object Subtle : BlockLightType {
         @JvmField
-        val id = Vibrancy.id("subtle")
+        val id: Identifier = Identifier.fromNamespaceAndPath(Vibrancy.MOD_ID, "subtle")
         private var loading = mutableMapOf<BlockState, Info>()
         // replaced as a whole, chunk builder threads read it at any time
         @JvmField
