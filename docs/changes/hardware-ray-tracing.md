@@ -8,19 +8,19 @@ This record covers an optional second way to work out the terrain shadows of blo
 
 Upstream has no hardware ray tracing. Its "raytraced lights" use shadow maps in v6.
 
-"New package" is `com/thenathe/vibrancyvulkanized/`, "upstream package" is `net/typho/vibrancy/`. Kotlin is under `src/main/kotlin/`, Java under `src/main/java/`.
+"New package" is `com/thenathe/vibrancyvulkanized/`, "upstream package" is `net/typho/vibrancy/`. Both are under `src/main/java/`. This was written in Kotlin and rewritten in Java for 0.3.0, see [java-rewrite.md](java-rewrite.md).
 
 ## Added
 
 | File | Purpose |
 |---|---|
-| `rt/RayTracing.kt` | Follows the setting, starts and stops, falls back after a failure. What a settings screen calls |
-| `rt/RayQueryProvider.kt` | The `LightShadowProvider` |
-| `rt/TracedTerrain.kt` | Which sections exist, when they are made again, which lights are ready |
-| `rt/SectionSelection.kt` | Sections a light reaches, and the limit. No game state, unit tested |
-| `rt/LightRecord.kt` | Layout of a light in graphics memory |
+| `rt/RayTracing.java` | Follows the setting, starts and stops, falls back after a failure. What a settings screen calls |
+| `rt/RayQueryProvider.java` | The `LightShadowProvider` |
+| `rt/TracedTerrain.java` | Which sections exist, when they are made again, which lights are ready |
+| `rt/SectionSelection.java` | Sections a light reaches, and the limit. No game state, unit tested |
+| `rt/LightRecord.java` | Layout of a light in graphics memory |
 | `rt/RayTracingSupport.java` | Detection, and the reason if it is not available |
-| `rt/RayBudget.kt` | Which of the nearest lights are ray traced, and the fade between rays and shadow map. No game state, unit tested |
+| `rt/RayBudget.java` | Which of the nearest lights are ray traced, and the fade between rays and shadow map. No game state, unit tested |
 | `rt/SectionMesher.java`, `rt/SectionMesh.java` | Terrain as quads, made on a background thread |
 | `rt/OpaqueQuads.java` | Joins the faces of solid blocks into larger rectangles. Unit tested |
 | `rt/AccelerationStructures.java` | Builds, compaction, release |
@@ -29,8 +29,8 @@ Upstream has no hardware ray tracing. Its "raytraced lights" use shadow maps in 
 | `vibrancy_rt.mixins.json` | Mixins of this part, apart from the others |
 | `shaders/include/ray_query_term.glsl` | `terrainShadow` with a look at the shadow map and a ray query |
 | `shaders/raytraced_light/render_ray_query.fsh` | Fragment shader with the GLSL version and extensions that ray queries need |
-| `config/HardwareRayTracing.kt` | What the config screen says: not available, needs a restart, or stopped working |
-| `src/test/kotlin/.../rt/` | 19 unit tests: section selection, packing, limits and fading, joined faces |
+| `config/HardwareRayTracing.java` | What the config screen says: not available, needs a restart, or stopped working |
+| `src/test/java/.../rt/` | 19 unit tests: section selection, packing, limits and fading, joined faces |
 | `src/clientqa/java/.../qa/RayTracingQa.java` | Scenarios `rt`, `rt-terrain`, `rt-bench`, `rt-budget`, `rt-plants`, `rt-unavailable`, `rt-restart` |
 | `src/clientqa/java/.../qa/GpuTimer.java` | Time the graphics card spends on the main render pass and on what is prepared before it, for `rt-bench` and `ambient-traced-bench` |
 
@@ -60,18 +60,18 @@ The last three apply at once. A light that changes between rays and shadow map i
 
 | File | Change |
 |---|---|
-| `render/BlockLightRenderer.kt` (new package) | Always keeps the shadow maps, and chooses the provider for each light. The setter for replacing the provider is gone, `RayTracing` decides |
-| `render/LightShadowProvider.kt` | `hasEntityShadows`, so that a later provider can take over entity shadows |
-| `render/ShadowMapProvider.kt` | `catchUp` draws the maps of all visible lights at once after ray tracing went away. `retain` frees maps that are not needed |
-| `storage/RaytracedLight.kt`, `storage/BlockLightStorage.kt` (upstream package) | Take the provider of the light. A changed block invalidates both providers |
-| `debug/VibrancyDebugInfo.kt` | One line about ray tracing |
-| `Vibrancy.kt` | Calls `RayTracing.init()` |
+| `render/BlockLightRenderer.java` (new package) | Always keeps the shadow maps, and chooses the provider for each light. The setter for replacing the provider is gone, `RayTracing` decides |
+| `render/LightShadowProvider.java` | `hasEntityShadows`, so that a later provider can take over entity shadows |
+| `render/ShadowMapProvider.java` | `catchUp` draws the maps of all visible lights at once after ray tracing went away. `retain` frees maps that are not needed |
+| `storage/RaytracedLight.java`, `storage/BlockLightStorage.java` (upstream package) | Take the provider of the light. A changed block invalidates both providers |
+| `debug/VibrancyDebugInfo.java` | One line about ray tracing |
+| `Vibrancy.java` | Calls `RayTracing.init()` |
 | `shaders/raytraced_light/render.fsh` | Its code moved to `shaders/include/block_light_surface.glsl`, which the ray query version includes as well. No shadow lookup for light too faint to see, **which affects shadow maps too**. Still version 330 |
-| `render/LightPipelines.kt` | Takes the fragment shader from the provider |
-| `config/Setting.kt` | A switch can add a notice to its tooltip |
-| `config/screen/SettingsList.kt` | A switch that cannot be used says "Unavailable", and the tooltip says that the player's choice is kept |
-| `storage/RaytracedLight.kt`, `render/BlockLightRenderer.kt` | A light can be drawn with two providers, each with a share of its brightness, while it fades from one to the other |
-| `render/ShadowMapProvider.kt`, `rt/RayQueryProvider.kt` | Rays use the light's depth maps as well. If a map is out of date, that light gets a ray for every pixel until it is drawn again |
+| `render/LightPipelines.java` | Takes the fragment shader from the provider |
+| `config/Setting.java` | A switch can add a notice to its tooltip |
+| `config/screen/SettingsList.java` | A switch that cannot be used says "Unavailable", and the tooltip says that the player's choice is kept |
+| `storage/RaytracedLight.java`, `render/BlockLightRenderer.java` | A light can be drawn with two providers, each with a share of its brightness, while it fades from one to the other |
+| `render/ShadowMapProvider.java`, `rt/RayQueryProvider.java` | Rays use the light's depth maps as well. If a map is out of date, that light gets a ray for every pixel until it is drawn again |
 | `shaders/include/block_light_surface.glsl`, `shadow_term.glsl`, `shadow_map_term.glsl` | `terrainShadow` is told how much the light adds to the pixel. Shadow maps ignore it, so their picture is the same |
 | `rt/SectionMesh.java` | **Fault fixed**: grass and flowers stood up to 1/30 block beside the place where Sodium draws them, because the game's terrain format rounds their random offset, and shaded themselves. The exact offset is used now |
 | `shaders/include/shadow_term.glsl` | Includes the ray query variant under its define |

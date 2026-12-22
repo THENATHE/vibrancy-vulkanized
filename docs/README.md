@@ -17,6 +17,7 @@ Start with the row that matches what you need.
 | [changes/performance-sweep.md](changes/performance-sweep.md) | What the performance pass before the first release changed, with timings before and after. |
 | [changes/surface-shading.md](changes/surface-shading.md) | How Faux PBR and raking light work, and how resource packs can correct a block's surface. |
 | [changes/bug-sweep.md](changes/bug-sweep.md) | The faults fixed before the first release, what was checked, and what was found and left open. |
+| [changes/java-rewrite.md](changes/java-rewrite.md) | How the code went from Kotlin to Java, where to find a class now, how the two versions were compared, and a list of everything the mod registers. |
 
 The comparison, the plan and the optimization list describe upstream v6 at commit `b71936c5`. They are a record of the starting point and are not updated as the fork changes, except for the table at the top of the optimization list. Work done from them is recorded in `changes/`.
 

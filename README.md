@@ -10,7 +10,7 @@ It is a fork of [Vibrancy](https://modrinth.com/mod/vibrancy) by **The Typhothan
 
 ## This is a test build
 
-0.2.0 is the first public version. It was tested only on Linux with a Radeon RX 9070 XT, and OpenGL mostly on a software renderer. Windows, macOS and graphics cards from Nvidia and Intel have not been tested. [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md) lists what is known to be wrong or missing.
+0.3.0 has the same features as 0.2.0, the first public version. Its code was rewritten from Kotlin to Java, so Fabric Language Kotlin is no longer needed. It was tested only on Linux with a Radeon RX 9070 XT, and OpenGL mostly on a software renderer. Windows, macOS and graphics cards from Nvidia and Intel have not been tested. [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md) lists what is known to be wrong or missing.
 
 ## Features
 
@@ -45,7 +45,7 @@ Single pairs: [two fires](docs/images/courtyard.png), [brick hall](docs/images/b
 |---|---|
 | Minecraft | 26.4 |
 | Mod loader | [Fabric](https://fabricmc.net/use/installer/) 0.20.1 or newer |
-| Required mods | [Fabric API](https://modrinth.com/mod/fabric-api), [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin), [Sodium](https://modrinth.com/mod/sodium) 0.9.4 or newer |
+| Required mods | [Fabric API](https://modrinth.com/mod/fabric-api), [Sodium](https://modrinth.com/mod/sodium) 0.9.4 or newer |
 | Optional | [Mod Menu](https://modrinth.com/mod/modmenu), as another way to open the settings |
 | Graphics | OpenGL or Vulkan. Ray tracing needs Vulkan and a card that supports it |
 
@@ -55,7 +55,7 @@ The mod is only needed on the client.
 
 1. Install Fabric for Minecraft 26.4.
 2. Download the jar from the [releases page](https://github.com/THENATHE/vibrancy-vulkanized/releases). If there is a file with `sources` in its name, it is not needed.
-3. Put it in the `mods` folder, together with Fabric API, Fabric Language Kotlin and Sodium.
+3. Put it in the `mods` folder, together with Fabric API and Sodium.
 4. Remove the original Vibrancy if you have it. This fork replaces it, and the two cannot be installed together.
 
 ## Settings

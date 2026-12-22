@@ -8,6 +8,8 @@ This record covers the features that the port left open in `port-26.4.md`: light
 
 Kotlin paths starting with `render/` are in `src/main/kotlin/com/thenathe/vibrancyvulkanized/`, those starting with `storage/` and the file names without a folder in `src/main/kotlin/net/typho/vibrancy/`. Mixins are in `src/main/java/net/typho/vibrancy/mixin/`, shaders in `src/main/resources/assets/vibrancy/shaders/`.
 
+Written before 0.3.0, when the mod was in Kotlin. The class of a `.kt` file named here is in `src/main/java` now, in the same package. See [java-rewrite.md](java-rewrite.md).
+
 ## Added
 
 | What | Where | How it works |

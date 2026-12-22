@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0+26.4
+
+The code was rewritten from Kotlin to Java. There are no new features, and nothing about the light, the settings or resource packs changed.
+
+- Fabric Language Kotlin is no longer needed. If no other mod of yours uses it, you can remove it.
+- Your settings carry over, there is nothing to do.
+
+How the two versions were compared is in [docs/changes/java-rewrite.md](docs/changes/java-rewrite.md). The [known issues](docs/KNOWN-ISSUES.md) are the same as before. This is still a test build, tried only on Linux with a Radeon RX 9070 XT.
+
 ## 0.2.0+26.4
 
 The first public version, and a test build. It was tested only on Linux with a Radeon RX 9070 XT.

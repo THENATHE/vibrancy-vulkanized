@@ -10,6 +10,8 @@ This record covers the port of the `v6` branch from Minecraft 26.1.2 and Sodium 
 
 Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "New package" is `com/thenathe/vibrancyvulkanized/`, "upstream package" is `net/typho/vibrancy/`.
 
+Written before 0.3.0, when the mod was in Kotlin. The class of a `.kt` file named here is in `src/main/java` now, in the same package. See [java-rewrite.md](java-rewrite.md).
+
 ## How a frame works now
 
 | When | Fabric event | What happens |

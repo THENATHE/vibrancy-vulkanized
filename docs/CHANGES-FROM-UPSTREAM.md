@@ -16,6 +16,7 @@ Details live in one file per area under `docs/changes/`. This page lists the are
 | Less work per frame for entities, lights and terrain | [`changes/performance-sweep.md`](changes/performance-sweep.md) | Written |
 | Bounced light and smooth light in the air, with and without ray tracing | [`changes/ambient-light.md`](changes/ambient-light.md) | Written |
 | Faults fixed before the first release | [`changes/bug-sweep.md`](changes/bug-sweep.md) | Written |
+| The whole code in Java instead of Kotlin, with the same behaviour | [`changes/java-rewrite.md`](changes/java-rewrite.md) | Written |
 | Documentation | This folder, plus `README.md`, `CHANGELOG.md` and `CREDITS.md` in the repository root. The pictures in `images/` come from the scenario `readme` and `qa/readme_images.py` | Written |
 
 Add a row here when a new area starts.
@@ -27,12 +28,19 @@ Add a row here when a new area starts.
 | Name | Vibrancy | Vibrancy: Vulkanized |
 | Mod id | `vibrancy` | `vibrancy_vulkanized`, provides `vibrancy` |
 | Asset namespace | `vibrancy` | Unchanged |
-| Upstream's code | `net.typho.vibrancy` | Same package, so files still line up |
+| Language | Kotlin, with Java for mixins | Java since 0.3.0 |
+| Upstream's code | `net.typho.vibrancy` | Same package and mostly the same class names, so files can still be found |
 | New subsystems | | `com.thenathe.vibrancyvulkanized` |
 | Icon | Vibrancy's | Its own, drawn by `qa/make_icon.py`. Upstream's banner and title stay in the repository and are not used |
 | Licence | MIT | MIT, both copyright notices kept |
 
 These are the agreed rules. The area records say when each was put into the code.
+
+## Java instead of Kotlin
+
+Upstream is written in Kotlin, and so was this fork up to 0.2.0. Since 0.3.0 all of it is Java, and Fabric Language Kotlin is not needed any more. Nothing else changed: same settings, resource formats, shaders and pictures. A class that was in `src/main/kotlin/` is in `src/main/java/` now, in the same package. Records written before that name the `.kt` files.
+
+The Kotlin version stays in the history. `dcaa5728` is the last commit with it. See [`changes/java-rewrite.md`](changes/java-rewrite.md).
 
 ## Rules for recording changes
 

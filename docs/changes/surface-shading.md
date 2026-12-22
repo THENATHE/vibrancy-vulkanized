@@ -5,6 +5,8 @@ This record covers two optional effects on terrain. Faux PBR makes surfaces shin
 - Fork base: `c609af55`
 - Kotlin files without a folder are in `src/main/kotlin/com/thenathe/vibrancyvulkanized/surface/`, shaders in `src/main/resources/assets/vibrancy/shaders/`.
 
+Written before 0.3.0, when the mod was in Kotlin. The class of a `.kt` file named here is in `src/main/java` now, in the same package. See [java-rewrite.md](java-rewrite.md).
+
 ## Added
 
 | What | Where | How it works |

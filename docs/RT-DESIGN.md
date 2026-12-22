@@ -46,7 +46,7 @@ The maps are the ones the mod keeps anyway, with the same limit of redraws per f
 
 ### Water
 
-There is one rule for both kinds of shadow. `render/WaterTransmission.kt` weakens the water sprites when the transmission atlas is built, and rays read the same atlas. Neither the shader nor the structure knows what water is, and a second rule here would weaken it twice. See [rendering features](changes/render-features.md).
+There is one rule for both kinds of shadow. `render/WaterTransmission.java` weakens the water sprites when the transmission atlas is built, and rays read the same atlas. Neither the shader nor the structure knows what water is, and a second rule here would weaken it twice. See [rendering features](changes/render-features.md).
 
 ### How the structure reaches the shader
 
@@ -66,7 +66,7 @@ It comes last in the push constants, so the light's own part can grow. Every dev
 The Vulkan device is made once, when the game starts, and what it can do is fixed from then on. The features are only asked for if `rayTracing.enabled` is on or `globalIllumination.mode` is `ray_traced` in the config file at that moment, because a driver that has trouble with them would otherwise affect players who never use ray tracing. With both off the device is made exactly as without the mod.
 
 - **Order at start:** Fabric runs the mod's entrypoint, which reads the config file, before the game makes the device. `RayTracingSupport.request()` reads the setting when the game asks for its list of optional features.
-- **Turned on later:** the choice is saved, shadow maps stay, and the switch's tooltip asks for a restart. `RayTracing.needsRestart` is true. A device that could not do it anyway shows that reason instead.
+- **Turned on later:** the choice is saved, shadow maps stay, and the switch's tooltip asks for a restart. `RayTracing.needsRestart()` is true. A device that could not do it anyway shows that reason instead.
 - **Turned off:** takes effect at once and frees everything. Turning it on again in the same session needs no restart, as the device still has the features.
 
 ### Where the geometry comes from
@@ -107,10 +107,10 @@ When ray tracing goes away, the shadow maps of all visible lights are drawn in o
 |---|---|
 | `VibrancySettings.hardwareRayTracing` | Boolean, default false. Read at start for the device, and every frame |
 | `RayTracing.isAvailable()` | Whether it can be used in this session. Does not change while the game runs |
-| `RayTracing.needsRestart` | Whether only a restart is missing |
+| `RayTracing.needsRestart()` | Whether only a restart is missing |
 | `RayTracing.unavailableReason()` | Text for the player, or null |
 | `maxRayTracedLights`, `rayTracedLightDistance`, `raysOnlyAtShadowEdges` | Read every frame |
-| `RayTracing.failure` | Why it stopped although supported, or null |
+| `RayTracing.getFailure()` | Why it stopped although supported, or null |
 
 Call all of them on the render thread, after the graphics device exists.
 

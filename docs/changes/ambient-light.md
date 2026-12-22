@@ -5,6 +5,8 @@ This record covers the second version of the "Smooth" choice for the game's own 
 - Fork base: `745034cb`
 - Kotlin files without a folder are in `src/main/kotlin/com/thenathe/vibrancyvulkanized/ambient/`, mixins in `src/main/java/com/thenathe/vibrancyvulkanized/ambient/mixin/`, shaders in `src/main/resources/assets/vibrancy/shaders/include/`.
 
+Written before 0.3.0, when the mod was in Kotlin. The class of a `.kt` file named here is in `src/main/java` now, in the same package. See [java-rewrite.md](java-rewrite.md).
+
 ## Added
 
 | What | Where | How it works |

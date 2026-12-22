@@ -9,6 +9,8 @@ v6 had no settings at all: nothing could be tuned or switched off. It also stopp
 
 Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "New package" is `com/thenathe/vibrancyvulkanized/`, "upstream package" is `net/typho/vibrancy/`.
 
+Written before 0.3.0, when the mod was in Kotlin. The class of a `.kt` file named here is in `src/main/java` now, in the same package. See [java-rewrite.md](java-rewrite.md).
+
 ## Added
 
 - **Config file**: `config/vibrancy_vulkanized.json`. Only values the player has chosen are written, so a default that is retuned later reaches everyone who never touched that setting. Unknown keys, and values that cannot be used, stay in the file. A number outside its range is limited in memory and stays as written until that setting is changed. A file that cannot be read is kept as `.broken-1`, `.broken-2` and so on when settings are next saved. Files: new package `config/SettingsStore.kt`.

@@ -45,14 +45,17 @@ comm -12 <(git diff --name-only $BASE..upstream/v6 | sort) \
          <(git diff --name-only $BASE..main | sort)
 ```
 
-This needs bash or zsh.
+This needs bash or zsh. Since the fork is Java, its files under `src/main/java/net/typho/vibrancy/` don't match upstream's under `src/main/kotlin/` here. Look for the same class name.
 
 ## Bringing changes in
 
 Work on a branch, never directly on `main`.
 
-- **A few useful commits:** `git cherry-pick -x <commit>`. The `-x` records the original commit id.
-- **Most of what is new:** `git merge upstream/v6`. Use this only if upstream still targets a similar Minecraft version.
+Upstream is written in Kotlin and this fork in Java, so changes to upstream's Kotlin files cannot be merged. Git reports each as a conflict with a deleted file. Never keep a `.kt` file, the build has no Kotlin compiler.
+
+- **Shaders, resources and mixins:** `git cherry-pick -x <commit>`. The `-x` records the original commit id.
+- **Kotlin code:** write the change again in the Java class of the same name, and name the source commit in the change record.
+- **Most of what is new:** do the same commit by commit. `git merge upstream/v6` only helps with the files that aren't Kotlin.
 - **An idea, after the code has drifted apart:** rewrite it, and name the source commit in the change record.
 
 Then:
@@ -65,7 +68,7 @@ Then:
 
 | Area | Why |
 |---|---|
-| `storage/RaytracedLight.kt`, `BlockLightStorage.kt`, `EntityShadowBuffer.kt`, `SubtleLightSection.kt` | Upstream calls OpenGL directly here. The fork replaces those calls, so merges will conflict and new calls will not work on Vulkan. |
+| `storage/RaytracedLight.kt`, `BlockLightStorage.kt`, `EntityShadowBuffer.kt`, `SubtleLightSection.kt` | Upstream calls OpenGL directly here. The fork replaced those calls, so new calls will not work on Vulkan. |
 | `mixin/render/` | Casts to OpenGL classes of the game |
 | `mixin/normal/` | Tied to exact Sodium internals. Check after every Sodium update. |
 | `shaders/` | Loose uniforms such as `u_LightRadius` have no equivalent on Vulkan |

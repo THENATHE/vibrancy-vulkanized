@@ -1,6 +1,6 @@
 # Known issues
 
-What is known to be wrong or missing in 0.2.0+26.4. Faults that were fixed are in the records under `changes/`.
+What is known to be wrong or missing in 0.3.0+26.4. The rewrite in Java changed nothing here, 0.2.0 has the same issues. Faults that were fixed are in the records under `changes/`.
 
 ## Together with LiteLights
 

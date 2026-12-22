@@ -38,7 +38,6 @@ The fork has its own icon, `src/main/resources/icon.png`, drawn by `qa/make_icon
 |---|---|---|
 | [Sodium](https://github.com/CaffeineMC/sodium) | CaffeineMC and contributors | Terrain rendering. The mod reads Sodium's meshes and could not work this way without it |
 | [Fabric Loader and Fabric API](https://fabricmc.net) | FabricMC | Mod loading, rendering events, resource loading |
-| [Fabric Language Kotlin](https://github.com/FabricMC/fabric-language-kotlin) | FabricMC | Kotlin support |
 | [Mixin](https://github.com/SpongePowered/Mixin) and [MixinExtras](https://github.com/LlamaLad7/MixinExtras) | SpongePowered; LlamaLad7 | Changes to game code |
 
 ## Optional integration
@@ -50,6 +49,8 @@ The options in that screen, and much of their wording, follow The Typhothanian's
 ## Build and development tools
 
 These appear in the v6 build files: Gradle, Kotlin and KSP, Fabric Loom, [Stonecutter](https://stonecutter.kikugie.dev) and Fletching Table by KikuGie, ModStitch by isXander, Mod Publish Plugin by modmuss50, the dotenv Gradle plugin by klahap, and [spark](https://spark.lucko.me) by lucko for profiling.
+
+Upstream's code is written in Kotlin. Since 0.3.0 this fork is written in Java, see [docs/changes/java-rewrite.md](docs/changes/java-rewrite.md). Versions up to 0.2.0 needed [Fabric Language Kotlin](https://github.com/FabricMC/fabric-language-kotlin) by FabricMC.
 
 ## Referenced by 4.3.8
 

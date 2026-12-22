@@ -5,6 +5,8 @@ A read through all of the mod's code, shaders and data, looking for crashes, thr
 - Fork base: `50fa5725`
 - Fork commits: `e08ed5af`..`2ef57cd6`, merged after the performance sweep in `aad7d0bc`, with more fixes up to `a2ede8f8`
 
+Written before 0.3.0, when the mod was in Kotlin. The class of a `.kt` file named here is in `src/main/java` now, in the same package. See [java-rewrite.md](java-rewrite.md).
+
 ## Fixed
 
 | Severity | Symptom | Cause | Fix | Verified |

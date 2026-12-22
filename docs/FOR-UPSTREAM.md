@@ -12,17 +12,17 @@ Thank you for Vibrancy. This fork was made with respect for that work, and this 
 
 1. [CHANGES-FROM-UPSTREAM.md](CHANGES-FROM-UPSTREAM.md) lists the areas of work.
 2. Each area has a record in `docs/changes/` that names the upstream files it touched.
-3. The base commit is tagged, so git can show the exact difference:
+3. The base commit is tagged, so git can show the exact difference. `dcaa5728` is the last commit before the fork was rewritten in Java. Up to there its files are Kotlin like upstream's and can be compared line by line:
 
 ```sh
 # Everything the fork changed in upstream's code
-git diff upstream-v6-base-2026-12-21..main -- src/main/kotlin/net/typho src/main/java/net/typho
+git diff upstream-v6-base-2026-12-21..dcaa5728 -- src/main/kotlin/net/typho src/main/java/net/typho
 
 # One file
-git log -p upstream-v6-base-2026-12-21..main -- src/main/kotlin/net/typho/vibrancy/storage/RaytracedLight.kt
+git log -p upstream-v6-base-2026-12-21..dcaa5728 -- src/main/kotlin/net/typho/vibrancy/storage/RaytracedLight.kt
 ```
 
-Because the fork keeps upstream's history, its commits can be cherry-picked into the original repository.
+Because the fork keeps upstream's history, its commits up to `dcaa5728` can be cherry-picked into the original repository. Later ones change Java code and have to be carried over by hand.
 
 ## What was kept the same on purpose
 

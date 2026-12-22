@@ -7,6 +7,8 @@ A pass over the code that runs every frame, done before the first release. It re
 - State: complete. What is left is in [OPTIMIZATION-OPPORTUNITIES.md](../OPTIMIZATION-OPPORTUNITIES.md)
 - Kotlin files without a folder are in `src/main/kotlin/com/thenathe/vibrancyvulkanized/render/`.
 
+Written before 0.3.0, when the mod was in Kotlin. The class of a `.kt` file named here is in `src/main/java` now, in the same package. See [java-rewrite.md](java-rewrite.md).
+
 ## Added
 
 | What | Where | How it works |
