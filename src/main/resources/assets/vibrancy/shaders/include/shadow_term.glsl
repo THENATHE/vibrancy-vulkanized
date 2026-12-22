@@ -15,6 +15,7 @@ struct ShadowMapSample {
     vec2 texel;
     ivec2 minTexel;
     ivec2 maxTexel;
+    ivec2 origin; // of the light's maps in the texture
     float self;
 };
 
@@ -27,22 +28,19 @@ ShadowMapSample locateInShadowMap(vec3 lightToFrag) {
         (faceSpace.xy / faceSpace.z * 0.5 + 0.5) * SHADOW_FACE_SIZE + vec2(minTexel),
         minTexel,
         minTexel + int(SHADOW_FACE_SIZE) - 1,
+        ivec2(0),
         faceSpace.z
     );
 }
 
 ShadowMapSample locateInEntityMaps(vec3 lightToFrag) {
     ShadowMapSample location = locateInShadowMap(lightToFrag);
-    int rowStart = int(u_Surface.w) * int(SHADOW_FACE_SIZE);
-
-    location.texel.y += float(rowStart);
-    location.minTexel.y += rowStart;
-    location.maxTexel.y += rowStart;
+    location.origin.y = int(u_Surface.w) * int(SHADOW_FACE_SIZE);
     return location;
 }
 
 bool isBehind(sampler2D map, ShadowMapSample location, float radius) {
-    float occluder = shadowDepthToDistance(fetchLinear(map, location.texel, location.minTexel, location.maxTexel).r, radius);
+    float occluder = shadowDepthToDistance(fetchLinear(map, location.texel, location.minTexel, location.maxTexel, location.origin).r, radius);
     return location.self > occluder * 1.0005 + 1e-3;
 }
 
@@ -65,7 +63,7 @@ vec3 blockLightShadow(vec3 lightToFrag, vec3 normal, float radius, float brightn
         ShadowMapSample location = locateInEntityMaps(lightToFrag);
 
         if (isBehind(u_EntityTintDepthTex, location, radius)) {
-            vec4 tint = fetchLinear(u_EntityTintTex, location.texel, location.minTexel, location.maxTexel);
+            vec4 tint = fetchLinear(u_EntityTintTex, location.texel, location.minTexel, location.maxTexel, location.origin);
             light *= mix(tint.rgb, vec3(1.0), tint.a);
         }
     }

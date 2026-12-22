@@ -36,19 +36,24 @@ float shadowDepthToDistance(float depth, float radius) {
     return SHADOW_NEAR * radius / (depth * (radius - SHADOW_NEAR) + SHADOW_NEAR);
 }
 
-// Bilinear filtering done by hand, linear sampling of 32 bit depth is optional in Vulkan
-vec4 fetchLinear(sampler2D map, vec2 texel, ivec2 minTexel, ivec2 maxTexel) {
+// Bilinear filtering done by hand, linear sampling of 32 bit depth is optional in Vulkan. The other positions are relative to
+// origin, which is only added to whole texels. In a large texture the weights would lose digits otherwise.
+vec4 fetchLinear(sampler2D map, vec2 texel, ivec2 minTexel, ivec2 maxTexel, ivec2 origin) {
     vec2 corner = texel - 0.5;
     ivec2 base = ivec2(floor(corner));
     vec2 weight = corner - vec2(base);
-    ivec2 a = clamp(base, minTexel, maxTexel);
-    ivec2 b = clamp(base + 1, minTexel, maxTexel);
+    ivec2 a = origin + clamp(base, minTexel, maxTexel);
+    ivec2 b = origin + clamp(base + 1, minTexel, maxTexel);
 
     return mix(
         mix(texelFetch(map, a, 0), texelFetch(map, ivec2(b.x, a.y), 0), weight.x),
         mix(texelFetch(map, ivec2(a.x, b.y), 0), texelFetch(map, b, 0), weight.x),
         weight.y
     );
+}
+
+vec4 fetchLinear(sampler2D map, vec2 texel, ivec2 minTexel, ivec2 maxTexel) {
+    return fetchLinear(map, texel, minTexel, maxTexel, ivec2(0));
 }
 
 // Takes [-1, 1], returns [-1, 1]
