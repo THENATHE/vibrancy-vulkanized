@@ -576,15 +576,16 @@ public final class VibrancyQa implements FabricClientGameTest {
         context.runOnClient(client -> VibrancySettings.maxRaytracedLights = 400);
     }
 
-    /** The game's light alone, as it is and smoothed. Nothing in here moves, so that pictures can be compared. */
+    /** The game's light alone, as it is and smoothed. Nothing in here has an animated texture, so that pictures can be compared. */
     private void vanillaLight() {
         steadyBlockLight = true;
+        context.runOnClient(client -> client.options.vignette().set(false));
         command("time set midnight");
         clear();
         command("fill -8 -60 14 8 -54 14 white_concrete");
         command("fill -8 -60 2 -8 -54 14 white_concrete");
-        command("setblock -5 -60 10 sea_lantern");
-        command("setblock 3 -60 7 lantern");
+        command("setblock -5 -60 10 glowstone");
+        command("setblock 3 -60 7 shroomlight");
         command("fill 0 -60 9 0 -58 13 stone_bricks");
         command("fill 4 -60 10 6 -60 12 oak_stairs");
         command("setblock 1 -60 5 smooth_stone_slab");
