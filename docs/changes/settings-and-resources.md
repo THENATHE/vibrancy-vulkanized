@@ -18,6 +18,7 @@ Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "
 - **Lower defaults for slow devices**: chosen once at start from the features and limits the device reports, never from its name or the operating system. Files: `config/DeviceTier.kt`.
 - **Vanilla Light**: "Leave It Alone" (default) or "Smooth". The choice is stored in `VibrancySettings.vanillaLight`. `render/VanillaLight.kt` looks at it and at the master switch every tick and has the terrain built again when needed, so the setting itself names no reload. See `render-features.md`.
 - **Hardware Ray Tracing**: off by default, greyed out with the reason in its tooltip when it cannot be used. Turning it on needs a restart if the game was started with it off, which the tooltip says. Files: `config/HardwareRayTracing.kt`. The rendering belongs to `hardware-ray-tracing.md`.
+- **Unavailable switches**: a switch that cannot be used says "Unavailable" instead of on or off. Its tooltip gives the reason and the player's own choice, which stays in the file and counts again once it can be used. Before, a saved "on" looked as if ray tracing were running on OpenGL. Files: `config/screen/SettingsList.kt`.
 - **Entity Shadow Method**: reserved. Shown greyed out and fixed to shadow maps, so that ray traced entity shadows can be added later without a new option.
 - **Block data that v6 lacked**: the 15 dyed candles besides white, which inherit from `candle`, plus `amethyst_cluster`, `crying_obsidian` and `enchanting_table`. Files: `src/main/resources/assets/minecraft/rtx/block_light/`.
 - **Tests**: 22 unit tests in `src/test/`, and the client scenario `settings`, which uses the packs in `qa/legacy_pack/` and `resource_packs/glowing_ores/`.
@@ -55,6 +56,9 @@ Kotlin and Java paths are relative to `src/main/kotlin/` and `src/main/java/`. "
 | `entityShadows.distance` | 32 blocks | 24 blocks |
 | `entityShadows.maxLights` | 24 | 8 |
 | `rayTracing.enabled` | off | |
+| `rayTracing.maxLights` | 32 | 8 |
+| `rayTracing.distance` | 48 blocks | 24 blocks |
+| `rayTracing.onlyShadowEdges` | on | |
 | `rayTracing.entityShadowMethod` | shadow maps, fixed | |
 
 ## Changed

@@ -20,7 +20,7 @@ In development. Nothing has been released and there is no download. These parts 
 - Coloured block lights with shadows, subtle lights without, and light from the sun, the moon and End flashes, on OpenGL and Vulkan.
 - Light on water, glass and entities, tinted shadows, highlights and flicker.
 - An optional smoother look for the game's own light. Light levels stay the same.
-- Hardware ray traced shadows for block lights on Vulkan. Off by default, and slower than shadow maps on the card tested. Entities and sky light keep shadow maps.
+- Hardware ray traced shadows for block lights on Vulkan. Off by default, and still a little slower than shadow maps on the card tested. The number and distance of ray traced lights can be limited. Entities and sky light keep shadow maps.
 - A config screen, and support for light files from Vibrancy 4.3.8 packs.
 
 Windows, macOS and graphics cards from Intel and Nvidia have not been tested. [docs/CHANGES-FROM-UPSTREAM.md](docs/CHANGES-FROM-UPSTREAM.md) records everything that was done.

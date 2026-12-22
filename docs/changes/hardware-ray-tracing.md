@@ -3,8 +3,8 @@
 This record covers an optional second way to work out the terrain shadows of block lights, with the ray tracing units of the graphics card. It is off by default, and only asks the graphics driver for anything if it is on when the game starts. Shadow maps, described in [port-26.4.md](port-26.4.md), stay the default and the fallback. How it works, measurements and platform notes are in [RT-DESIGN.md](../RT-DESIGN.md).
 
 - Upstream base: `b71936c5` (branch `v6`, tag `upstream-v6-base-2026-12-21`)
-- Fork commits: `4cf939fd`..`b190eb0b` on top of `411cad9b`, and the merge with settings and rendering features
-- State: works on the one machine it was tested on (Linux, AMD RX 9070 XT, RADV). Slower than shadow maps there
+- Fork commits: `4cf939fd`..`b190eb0b` on top of `411cad9b`, the merge with settings and rendering features, and `d28e0b8b`..`abc87e88` for the limits and the lower cost
+- State: works on the one machine it was tested on (Linux, AMD RX 9070 XT, RADV). Somewhat slower than shadow maps there, see RT-DESIGN, "Measured"
 
 Upstream has no hardware ray tracing. Its "raytraced lights" use shadow maps in v6.
 
@@ -20,18 +20,32 @@ Upstream has no hardware ray tracing. Its "raytraced lights" use shadow maps in 
 | `rt/SectionSelection.kt` | Sections a light reaches, and the limit. No game state, unit tested |
 | `rt/LightRecord.kt` | Layout of a light in graphics memory |
 | `rt/RayTracingSupport.java` | Detection, and the reason if it is not available |
+| `rt/RayBudget.kt` | Which of the nearest lights are ray traced, and the fade between rays and shadow map. No game state, unit tested |
 | `rt/SectionMesher.java`, `rt/SectionMesh.java` | Terrain as quads, made on a background thread |
+| `rt/OpaqueQuads.java` | Joins the faces of solid blocks into larger rectangles. Unit tested |
 | `rt/AccelerationStructures.java` | Builds, compaction, release |
 | `rt/DeviceMemory.java` | Vulkan memory with buffer addresses |
 | `rt/mixin/` | See the list below |
 | `vibrancy_rt.mixins.json` | Mixins of this part, apart from the others |
-| `shaders/include/ray_query_term.glsl` | `terrainShadow` with a ray query |
+| `shaders/include/ray_query_term.glsl` | `terrainShadow` with a look at the shadow map and a ray query |
 | `shaders/raytraced_light/render_ray_query.fsh` | Fragment shader with the GLSL version and extensions that ray queries need |
 | `config/HardwareRayTracing.kt` | What the config screen says: not available, needs a restart, or stopped working |
-| `src/test/kotlin/.../rt/` | 9 unit tests: section selection, packing |
-| `src/clientqa/java/.../qa/RayTracingQa.java` | Scenarios `rt`, `rt-terrain`, `rt-bench`, `rt-unavailable`, `rt-restart` |
+| `src/test/kotlin/.../rt/` | 19 unit tests: section selection, packing, limits and fading, joined faces |
+| `src/clientqa/java/.../qa/RayTracingQa.java` | Scenarios `rt`, `rt-terrain`, `rt-bench`, `rt-budget`, `rt-plants`, `rt-unavailable`, `rt-restart` |
+| `src/clientqa/java/.../qa/GpuTimer.java` | Time the graphics card spends on the main render pass, for `rt-bench` |
 
-Setting: `rayTracing.enabled`, `VibrancySettings.hardwareRayTracing`, Boolean, default false.
+Settings:
+
+| Id | `VibrancySettings` | Default | Range | What it trades |
+|---|---|---|---|---|
+| `rayTracing.enabled` | `hardwareRayTracing` | off | | |
+| `rayTracing.maxLights` | `maxRayTracedLights` | 32, 8 on slow devices | 8 to 400 | Lights beyond the nearest ones use shadow maps, with softer and less exact edges |
+| `rayTracing.distance` | `rayTracedLightDistance` | 48 blocks, 24 on slow devices | 8 to 256 | The same for lights farther away. From about 50 blocks a texel of the maps is close to the size of a pixel |
+| `rayTracing.onlyShadowEdges` | `raysOnlyAtShadowEdges` | on | | On: rays only where the light's shadow map leaves doubt. Off: a ray for every pixel, and no shadow maps for ray traced lights |
+
+The last three apply at once. A light that changes between rays and shadow map is drawn with both for half a second, with weights that add up to one, and never changes to something that is not ready. Lights behind the camera count too, so turning around changes nothing.
+
+`rayTracing.enabled` in detail:
 
 | When the game starts | Change while it runs | Effect |
 |---|---|---|
@@ -55,6 +69,11 @@ Setting: `rayTracing.enabled`, `VibrancySettings.hardwareRayTracing`, Boolean, d
 | `shaders/raytraced_light/render.fsh` | Its code moved to `shaders/include/block_light_surface.glsl`, which the ray query version includes as well. No shadow lookup for light too faint to see, **which affects shadow maps too**. Still version 330 |
 | `render/LightPipelines.kt` | Takes the fragment shader from the provider |
 | `config/Setting.kt` | A switch can add a notice to its tooltip |
+| `config/screen/SettingsList.kt` | A switch that cannot be used says "Unavailable", and the tooltip says that the player's choice is kept |
+| `storage/RaytracedLight.kt`, `render/BlockLightRenderer.kt` | A light can be drawn with two providers, each with a share of its brightness, while it fades from one to the other |
+| `render/ShadowMapProvider.kt`, `rt/RayQueryProvider.kt` | Rays use the light's depth maps as well. If a map is out of date, that light gets a ray for every pixel until it is drawn again |
+| `shaders/include/block_light_surface.glsl`, `shadow_term.glsl`, `shadow_map_term.glsl` | `terrainShadow` is told how much the light adds to the pixel. Shadow maps ignore it, so their picture is the same |
+| `rt/SectionMesh.java` | **Fault fixed**: grass and flowers stood up to 1/30 block beside the place where Sodium draws them, because the game's terrain format rounds their random offset, and shaded themselves. The exact offset is used now |
 | `shaders/include/shadow_term.glsl` | Includes the ray query variant under its define |
 | `fabric.mod.json` | Second mixin file |
 | `qa/run_client.py` | `--jvm-prop`, `--setting` |
@@ -113,7 +132,11 @@ Everything else in `rt/` is new. No dependency was added.
 | 20 bytes of shading data per quad, 24 in the prototype | Normals are not needed any more | None |
 | Only sections near lights, only after real block changes | Memory and builds follow lit places | None |
 | Rays ignore faces turned away from the light | One hit per closed block instead of two. Not measured on its own | Same rule as the shadow maps |
-| No shadow maps for ray traced lights | Their memory is freed | None |
+| Rays only at shadow edges | The shadow map is compared with the plane of the surface in 4x4 texels around the pixel. If none or all of them are covered, that is the answer. Otherwise, or with coloured glass in the way, a ray decides | See RT-DESIGN, "How much the picture changes" |
+| Shorter rays | At an edge the ray ends just behind the closest thing the map has in that direction | None found |
+| No rays for light under 3 of 255 | The shadow map alone decides there | An edge can be one map texel off, in light too weak to notice |
+| Solid faces joined into rectangles, no shading data for them | A flat floor of a section is one quad instead of 256. 80 to 90 % less memory for structures | None. Other faces are left as they were |
+| No shadow maps for ray traced lights | Their memory is freed. Only with "Rays Only at Shadow Edges" off | None |
 | At most 8 meshes waiting and 8 builds per frame | Bounds the work of a frame | New lights use a shadow map for some frames |
 
 ## Tests
@@ -149,7 +172,22 @@ Mean difference between ray tracing and shadow maps, over the whole picture and 
 
 Pictures of both providers were compared by eye in each scene.
 
-Not tested after the merge: frame times, and the scenarios `rt-terrain`, `travel` and `settings`.
+After the limits and the lower cost, with 71 unit tests passing (19 of them in `rt/`):
+
+| Run in `qa/runs/` (not in Git) | Setup | Result |
+|---|---|---|
+| `fz-rt` | Vulkan, on from the start (`rt`, with the new limits and plants) | Passed. The limits are kept, lights fade from one side to the other and none goes dark |
+| `fz-valid` | Same, with Khronos validation and synchronisation checks, without improved transparency | Passed, no messages |
+| `q5-terrain` | Generated land and sea (`rt-terrain`) | Passed |
+| `fz-off`, `fz-off-plain` | `master-off`, ray tracing on and off at start | Passed, pixel-identical with the mod off |
+| `fz-all`, `fz-all-rt` | `all` on Vulkan, ray tracing off and on | Passed |
+| `fz-all-gl` | `all` on OpenGL 4.6, setting on | Passed with shadow maps, one log line with the reason |
+| `fz-settings-gl2` | `settings` on OpenGL 4.6, setting on | Passed. The page says "Unavailable", the tooltip says why and that the choice is kept |
+| `fz-restart`, `fz-surfaces` | `rt-restart`, `surfaces` | Passed |
+| `bench-before-a` to `-d`, `bench-after-a` to `-d`, `bench-before-long` | Frame times | See RT-DESIGN, "Measured" |
+
+Not tested after the merge: the scenario `travel`. Not tested with the new limits: many block changes near lights, and the simulated missing extension.
+
 
 Not tested: any other graphics card or driver, Windows, macOS, a running 26.4.1, multiplayer, long sessions, resource packs, other mods than Sodium while ray tracing is on, and the limit of 1024 sections in the game (it has unit tests).
 
@@ -157,7 +195,10 @@ Not tested: any other graphics card or driver, Windows, macOS, a running 26.4.1,
 
 | Where | Risk |
 |---|---|
-| Any | Slower than shadow maps in the scenes measured, and clearly so with many overlapping lights |
+| Any | Still slower than shadow maps in the scenes measured |
+| Rays only at shadow edges | A shadow map only has the sections Sodium has built, which are those the camera has seen. Something never seen that shades a visible place is missing from the map. Where no shadow edge is near, the pixel is then lit until that section is seen, as with shadow maps. Off, rays do not depend on it |
+| Rays only at shadow edges | Something thinner than a texel of the map can be missed. The 4x4 texels make this rare. In a field of grass 0.1 % of the pixels differed at four times the normal light |
+| Rays only at shadow edges | Ray traced lights keep their shadow maps, about 0.5 MB each and twice that with coloured glass or water near it. That is as much as without ray tracing, but comes on top of the structures |
 | Any | Tested on one card only. Expectations for others are in RT-DESIGN, "Platform risks" |
 | Any | A driver that fails with the features enabled can keep the game from starting once the setting is on. RT-DESIGN, "Platform risks", says how to turn it off from outside |
 | Any | A crash or hang inside the graphics driver cannot be caught |
@@ -171,5 +212,4 @@ Not tested: any other graphics card or driver, Windows, macOS, a running 26.4.1,
 | # | Question |
 |---|---|
 | 1 | Stacked glass: every layer counts with ray tracing, only the nearest with maps |
-| 2 | Limit the number or distance of ray traced lights below that of shadow maps, to bound the cost in dense scenes |
-| 3 | Limit of 1024 sections as a setting |
+| 2 | Limit of 1024 sections as a setting |
