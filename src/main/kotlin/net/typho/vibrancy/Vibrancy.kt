@@ -120,6 +120,8 @@ object Vibrancy : ClientModInitializer {
         get() = Minecraft.getInstance().atlasManager.getAtlasOrThrow(transmissionAtlasId)
 
     private var frame: LightFrame? = null
+    /** What the translucent half of this frame is drawn with, see [beginTranslucent]. */
+    private var translucentPass: RenderPass? = null
 
     @JvmStatic
     fun RenderSection.isVisible(viewport: Viewport?): Boolean {
@@ -346,9 +348,19 @@ object Vibrancy : ClientModInitializer {
         endFrame()
     }
 
+    /**
+     * Fabric's events keep handing out the pass that the frame began with. Another mod may have closed that one before the
+     * translucent half to copy the scene, as LiteLights does, so this goes by the pass that the game itself draws with.
+     */
+    @JvmStatic
+    fun beginTranslucent(pass: RenderPass) {
+        translucentPass = pass
+    }
+
     private fun endFrame() {
         EntityGeometry.endFrame()
         frame = null
+        translucentPass = null
     }
 
     override fun onInitializeClient() {
@@ -370,12 +382,12 @@ object Vibrancy : ClientModInitializer {
         }
         LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register {
             if (it.oitStage() == null) {
-                renderEntities(it.renderPass(), true)
+                renderEntities(translucentPass ?: it.renderPass(), true)
             }
         }
         LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register {
             if (it.oitStage() == null) {
-                renderTerrain(it.renderPass(), true)
+                renderTerrain(translucentPass ?: it.renderPass(), true)
             }
         }
         LevelRenderEvents.AFTER_RENDER_PASS.register {

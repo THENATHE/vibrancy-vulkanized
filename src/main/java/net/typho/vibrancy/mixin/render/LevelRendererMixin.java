@@ -1,5 +1,7 @@
 package net.typho.vibrancy.mixin.render;
 
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LevelTargetBundle;
@@ -16,6 +18,14 @@ public class LevelRendererMixin {
     @Shadow
     @Final
     private LevelTargetBundle targets;
+
+    @Inject(
+            method = "executeClassicTransparency",
+            at = @At("HEAD")
+    )
+    private void rememberTranslucentPass(CallbackInfo ci, @Local(argsOnly = true) RenderPass pass) {
+        Vibrancy.beginTranslucent(pass);
+    }
 
     @Inject(
             method = "executeOit",
