@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexFormat
 import com.mojang.renderpearl.api.commands.RenderPass
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology
 import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.compat.Offenders
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.client.Minecraft
@@ -25,7 +26,10 @@ import net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer
 import net.minecraft.client.renderer.feature.submit.SubmitNode
 import net.minecraft.client.renderer.rendertype.PreparedRenderType
 import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.world.entity.EntityType
 import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.typho.vibrancy.ext.EntityRenderStateExt
@@ -59,6 +63,8 @@ object EntityGeometry {
         /** [NO_ENTITY] for block entities. */
         @JvmField
         val entityId: Int,
+        /** An [EntityType] or [BlockEntityType]. */
+        internal val type: Any,
         internal val submit: (PoseStack, SubmitNodeStorage) -> Unit
     ) {
         /** Where this is in [entries]. */
@@ -113,8 +119,19 @@ object EntityGeometry {
         val submits = ArrayList<SubmitNode>()
     }
 
-    private val vertices by lazy { StagedVertexBuffer({ "Vibrancy entities" }, 1 shl 20) }
-    private val storage = SubmitNodeStorage()
+    /** The game has drawn most of these before in this frame, but not all, and never twice. */
+    private val offenders = Offenders<Any>("nothing of its kind casts shadows or is lit by the mod until resources are reloaded") {
+        when (it) {
+            is EntityType<*> -> "The renderer of the entity ${EntityType.getKey(it)}"
+            is BlockEntityType<*> -> "The renderer of the block entity ${BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(it)}"
+            else -> it.toString()
+        }
+    }
+
+    private var stagedVertices: StagedVertexBuffer? = null
+    private val vertices: StagedVertexBuffer
+        get() = stagedVertices ?: StagedVertexBuffer({ "Vibrancy entities" }, 1 shl 20).also { stagedVertices = it }
+    private var storage = SubmitNodeStorage()
     private val buildersByType: Map<FeatureRendererType<*>, ModelBuilder> = mapOf(
         ModelFeatureRenderer.TYPE to ModelBuilder(ModelFeatureRenderer()),
         BlockModelFeatureRenderer.TYPE to ModelBuilder(BlockModelFeatureRenderer()),
@@ -182,6 +199,10 @@ object EntityGeometry {
         extractedEntities.clear()
 
         fun add(state: EntityRenderState, isVisible: Boolean) {
+            if (state.entityType in offenders) {
+                return
+            }
+
             val halfWidth = state.boundingBoxWidth / 2.0 + 0.5
             val bounds = AABB(
                 state.x - halfWidth,
@@ -197,7 +218,7 @@ object EntityGeometry {
             }
 
             // skins are drawn as translucent too, but hardly ever are
-            output.add(Entry(bounds, isVisible, state !is AvatarRenderState, (state as EntityRenderStateExt).`vibrancy$getEntityId`()) { poseStack, storage ->
+            output.add(Entry(bounds, isVisible, state !is AvatarRenderState, (state as EntityRenderStateExt).`vibrancy$getEntityId`(), state.entityType) { poseStack, storage ->
                 dispatcher.submit(state, levelState.cameraRenderState, state.x - camera.x, state.y - camera.y, state.z - camera.z, poseStack, storage)
             })
         }
@@ -216,7 +237,7 @@ object EntityGeometry {
             }
 
             val partialTick = minecraft.deltaTracker.getGameTimeDeltaPartialTick(!tickRateManager.isEntityFrozen(entity))
-            add(dispatcher.extractEntity(entity, partialTick), false)
+            offenders.guard(entity.type) { add(dispatcher.extractEntity(entity, partialTick), false) }
         }
     }
 
@@ -231,11 +252,11 @@ object EntityGeometry {
             val pos = state.blockPos
             val bounds = AABB(pos).inflate(1.0)
 
-            if (!reach(bounds)) {
+            if (!reach(bounds) || state.blockEntityType in offenders) {
                 return
             }
 
-            output.add(Entry(bounds, isVisible, true, NO_ENTITY) { poseStack, storage ->
+            output.add(Entry(bounds, isVisible, true, NO_ENTITY, state.blockEntityType) { poseStack, storage ->
                 poseStack.pushPose()
                 poseStack.translate(pos.x - camera.x, pos.y - camera.y, pos.z - camera.z)
                 dispatcher.submit(state, poseStack, storage, levelState.cameraRenderState)
@@ -261,7 +282,9 @@ object EntityGeometry {
                     }
 
                     val renderer = dispatcher.getRenderer<BlockEntity, BlockEntityRenderState>(blockEntity) ?: continue
-                    dispatcher.tryExtractRenderState<BlockEntity, BlockEntityRenderState>(blockEntity, partialTick, null, renderer.shouldRenderOffScreen())?.let { add(it, false) }
+                    offenders.guard(blockEntity.type) {
+                        dispatcher.tryExtractRenderState<BlockEntity, BlockEntityRenderState>(blockEntity, partialTick, null, renderer.shouldRenderOffScreen())?.let { add(it, false) }
+                    }
                 }
             }
         }
@@ -288,26 +311,43 @@ object EntityGeometry {
 
         builders.forEach { it.renderer.beginPrepare(context) }
 
-        for (entry in entries) {
-            entry.submit(poseStack, storage)
-
-            storage.drainPhases { phase ->
-                phase.sortInto { submit, _ ->
-                    buildersByType[submit.featureType()]?.submits?.add(submit)
-                }
-            }
-
-            for (builder in builders) {
-                if (builder.submits.isNotEmpty()) {
-                    prepare(context, builder, entry)
-                }
-            }
+        if (!entries.all { entry -> offenders.guard(entry.type) { buildModels(context, poseStack, entry) } }) {
+            discard()
+            return
         }
 
         builders.forEach { it.renderer.finishPrepare(context) }
         vertices.upload()
         finishBatches()
         uploaded = true
+    }
+
+    private fun buildModels(context: FeatureFrameContext, poseStack: PoseStack, entry: Entry) {
+        entry.submit(poseStack, storage)
+
+        storage.drainPhases { phase ->
+            phase.sortInto { submit, _ ->
+                buildersByType[submit.featureType()]?.submits?.add(submit)
+            }
+        }
+
+        for (builder in builders) {
+            if (builder.submits.isNotEmpty()) {
+                prepare(context, builder, entry)
+            }
+        }
+    }
+
+    /**
+     * After an error in one of the models, which can leave half a vertex behind that the next one would go on with. Costs one
+     * frame without any, as the offender is left out of the following ones.
+     */
+    private fun discard() {
+        entries = listOf()
+        batchesByKey.clear()
+        builders.forEach { it.submits.clear() }
+        storage = SubmitNodeStorage()
+        close()
     }
 
     private fun prepare(context: FeatureFrameContext, builder: ModelBuilder, entry: Entry) {
@@ -424,5 +464,11 @@ object EntityGeometry {
         batchesByKey.clear()
     }
 
-    fun close() = vertices.close()
+    /** Mods can load other models with other resources. */
+    fun retry() = offenders.clear()
+
+    fun close() {
+        stagedVertices?.close()
+        stagedVertices = null
+    }
 }

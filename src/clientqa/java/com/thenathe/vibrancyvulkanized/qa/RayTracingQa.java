@@ -27,7 +27,8 @@ import java.util.concurrent.ExecutorService;
  * Compares ray traced shadows with shadow maps in the same scenes. Scenarios: rt (all of them), rt-unavailable (for
  * OpenGL and devices without support), rt-restart (started with the setting off), rt-bench (frame times of both, where
  * --prop rounds=N and --prop budget=NAME make it shorter),
- * rt-terrain (generated terrain), rt-budget (limits for ray traced lights). All but rt-restart need --setting rayTracing.enabled=true.
+ * rt-terrain (generated terrain), rt-budget (limits for ray traced lights), rt-rejected (a driver that rejects one shader, with
+ * --pack qa/broken_entity_rays). All but rt-restart need --setting rayTracing.enabled=true.
  */
 public final class RayTracingQa implements FabricClientGameTest {
     private static long frames;
@@ -64,6 +65,7 @@ public final class RayTracingQa implements FabricClientGameTest {
             switch (scenario) {
                 case "rt-unavailable" -> unavailable();
                 case "rt-restart" -> restart();
+                case "rt-rejected" -> rejected();
                 case "rt-bench" -> bench();
                 case "rt-terrain" -> terrain();
                 case "rt-budget" -> budget();
@@ -514,6 +516,23 @@ public final class RayTracingQa implements FabricClientGameTest {
         rayTracing(true);
         check("turning it off and on tries again", allRayTraced(), describe());
         picture("recovered-traced");
+    }
+
+    /** With the pack in qa/broken_entity_rays, whose shader with rays works for terrain but not for entities. */
+    private void rejected() throws IOException {
+        VibrancySettings.flickerStrength = 0;
+        shapes();
+        settle();
+        check("terrain is ray traced", allRayTraced(), describe());
+        entities();
+        context.waitTicks(20);
+        check("ray tracing is given up", RayTracing.getFailure() != null && !RayTracing.isActive(), RayTracing.getFailure());
+        check("the light is still drawn", BlockLightRenderer.INSTANCE.getRendered() == 1, BlockLightRenderer.INSTANCE.getRendered());
+        picture("rejected");
+        byte[] fallback = Files.readAllBytes(context.takeScreenshot("rejected-again"));
+        rayTracing(false);
+        int difference = AmbientQa.largestDifference(fallback, Files.readAllBytes(context.takeScreenshot("shadow-maps")));
+        check("entities are lit as with shadow maps", difference <= 2, difference);
     }
 
     private static Object field(Object owner, String name) throws ReflectiveOperationException {

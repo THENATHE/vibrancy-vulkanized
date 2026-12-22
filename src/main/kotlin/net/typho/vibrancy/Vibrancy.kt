@@ -420,6 +420,7 @@ object Vibrancy : ClientModInitializer {
         resources.registerReloadListener(id("surfaces"), SurfaceFiles)
         resources.registerReloadListener(id("retry_shaders"), ResourceManagerReloadListener {
             LightPipelines.retry()
+            EntityGeometry.retry()
             AmbientTerrain.retry()
             SurfaceShading.retry()
         })

@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.typho.vibrancy.BlockLightType;
@@ -113,6 +114,10 @@ public final class VibrancyQa implements FabricClientGameTest {
                 partsOfTheVolume();
                 frozenTime();
                 leaveLevel();
+            } else if (scenario.equals("offenders")) {
+                offenders();
+            } else if (scenario.equals("crowd")) {
+                crowd();
             } else {
                 blockLights();
                 tint();
@@ -1032,6 +1037,58 @@ public final class VibrancyQa implements FabricClientGameTest {
         both("mobs-improved");
         improvedTransparency(false);
         command("tick unfreeze");
+    }
+
+    /** An entity of another mod that can't be drawn a second time must not take the game or its neighbours along. */
+    private void offenders() {
+        context.runOnClient(client -> BrokenRenderer.replaceThatOf(EntityTypes.PIG));
+        clear();
+        command("time set midnight");
+        command("fill -8 -60 12 8 -55 12 white_concrete");
+        command("setblock 0 -60 5 torch");
+        command("summon cow -1.5 -60 7.5 {NoAI:1b,Rotation:[90f,0f]}");
+        stand(0.5, -57.5, -1.5, 0, 22);
+        check("the cow has a shadow", EntityShadowMaps.INSTANCE.getCount() == 1, EntityShadowMaps.INSTANCE.getCount());
+        command("summon pig 1.5 -60 7.5 {NoAI:1b,Rotation:[90f,0f]}");
+        context.waitTicks(40);
+        check("the pig is only tried once", BrokenRenderer.failures == 1, BrokenRenderer.failures);
+        check("the cow still has a shadow", EntityShadowMaps.INSTANCE.getCount() == 1, EntityShadowMaps.INSTANCE.getCount());
+        both("offenders");
+        context.runOnClient(client -> client.reloadResourcePacks());
+        context.waitTicks(100);
+        // the reload also brought the pig's own renderer back
+        context.runOnClient(client -> BrokenRenderer.replaceThatOf(EntityTypes.PIG));
+        context.waitTicks(10);
+        check("a reload gives it another chance", BrokenRenderer.failures == 2, BrokenRenderer.failures);
+    }
+
+    /** More lights with entity shadows than the shared texture first has room for, up to the most that the setting allows. */
+    private void crowd() {
+        steadyBlockLight = true;
+        clear();
+        command("time set midnight");
+
+        for (int x = -18; x <= 18; x += 4) {
+            for (int z = 0; z <= 36; z += 4) {
+                command("setblock %d -60 %d torch".formatted(x, z));
+                command("summon armor_stand %f -60 %f {NoGravity:1b,ShowArms:1b,equipment:{chest:{id:\"iron_chestplate\"}}}".formatted(x + 1.5, z + 1.5));
+            }
+        }
+
+        context.runOnClient(client -> {
+            VibrancySettings.flickerStrength = 0;
+            VibrancySettings.maxRaytracedLights = 1000;
+            VibrancySettings.entityShadowDistance = 128;
+        });
+        stand(0.5, -48, -8, 0, 40);
+
+        for (int most : new int[] {24, 64, 65, 100}) {
+            context.runOnClient(client -> VibrancySettings.maxEntityShadowLights = most);
+            context.waitTicks(20);
+            int count = EntityShadowMaps.INSTANCE.getCount();
+            check("entity shadows from %d lights".formatted(most), count == most, count);
+            both("crowd-" + most);
+        }
     }
 
     private void clear() {

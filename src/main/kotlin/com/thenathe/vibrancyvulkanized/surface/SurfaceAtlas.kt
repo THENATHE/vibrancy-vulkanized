@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.renderpearl.api.GpuFormat
 import com.mojang.renderpearl.api.textures.GpuTexture
 import com.mojang.renderpearl.api.textures.GpuTextureView
+import com.thenathe.vibrancyvulkanized.compat.Offenders
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart
@@ -130,6 +131,7 @@ class SurfaceAtlas(atlas: TextureAtlas) : AutoCloseable {
         val seen = IdentityHashMap<BlockStateModel, Unit>()
         val parts = ArrayList<BlockStateModelPart>()
         val random = RandomSource.create(0)
+        val offenders = Offenders<Identifier>("its textures get a common surface") { "The model of the block $it" }
 
         fun use(sprite: TextureAtlasSprite, block: Identifier, material: SurfaceMaterial) {
             val name = sprite.contents().name()
@@ -156,13 +158,16 @@ class SurfaceAtlas(atlas: TextureAtlas) : AutoCloseable {
                     continue
                 }
 
-                use(model.particleMaterial().sprite(), id, material)
-                parts.clear()
-                model.collectParts(random, parts)
+                // models of mods can expect to be asked only while a chunk is meshed
+                offenders.guard(id) {
+                    use(model.particleMaterial().sprite(), id, material)
+                    parts.clear()
+                    model.collectParts(random, parts)
 
-                for (part in parts) {
-                    for (side in sides) {
-                        part.getQuads(side).forEach { use(it.materialInfo().sprite(), id, material) }
+                    for (part in parts) {
+                        for (side in sides) {
+                            part.getQuads(side).forEach { use(it.materialInfo().sprite(), id, material) }
+                        }
                     }
                 }
             }
