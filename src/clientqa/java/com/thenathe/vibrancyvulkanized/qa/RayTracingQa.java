@@ -22,7 +22,7 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * Compares ray traced shadows with shadow maps in the same scenes. Scenarios: rt (all of them), rt-unavailable (for
- * OpenGL and devices without support), rt-bench (frame times of both).
+ * OpenGL and devices without support), rt-bench (frame times of both), rt-terrain (generated terrain).
  */
 public final class RayTracingQa implements FabricClientGameTest {
     private static long frames;
@@ -53,11 +53,12 @@ public final class RayTracingQa implements FabricClientGameTest {
             checks.put("ray tracing available", context.computeOnClient(client -> RayTracing.isAvailable()));
             checks.put("reason", context.<String, RuntimeException>computeOnClient(client -> "" + RayTracing.unavailableReason()));
             check("off by default", !VibrancySettings.rayTracingEnabled, "");
-            enter();
+            enter(scenario);
 
             switch (scenario) {
                 case "rt-unavailable" -> unavailable();
                 case "rt-bench" -> bench();
+                case "rt-terrain" -> terrain();
                 default -> {
                     scenes();
                     changes();
@@ -66,6 +67,7 @@ public final class RayTracingQa implements FabricClientGameTest {
                     options();
                     dimensions();
                     travel();
+                    edgeOfTheWorld();
                     rejoin();
                     failure();
                 }
@@ -80,8 +82,11 @@ public final class RayTracingQa implements FabricClientGameTest {
         write();
     }
 
-    private void enter() {
-        game = context.worldBuilder().adjustSettings(settings -> settings.setSeed("26")).create();
+    private void enter(String scenario) {
+        game = context.worldBuilder()
+                .setUseConsistentSettings(!scenario.equals("rt-terrain"))
+                .adjustSettings(settings -> settings.setSeed("26"))
+                .create();
         game.getConnection().waitForChunksRender();
 
         for (String command : new String[] {"gamerule advance_time false", "gamerule advance_weather false", "gamerule spawn_mobs false",
@@ -219,13 +224,16 @@ public final class RayTracingQa implements FabricClientGameTest {
     }
 
     private void options() {
-        glass();
-        rayTracing(true);
-        context.runOnClient(client -> client.options.improvedTransparency().set(true));
-        context.waitTicks(20);
-        game.getConnection().waitForChunksRender();
-        compare("improved-transparency");
-        context.runOnClient(client -> client.options.improvedTransparency().set(false));
+        // the validation layer rejects a render pass of the game's own in this mode, and the game crashes on that
+        if (!Boolean.getBoolean("vibrancy.qa.skipImprovedTransparency")) {
+            glass();
+            rayTracing(true);
+            context.runOnClient(client -> client.options.improvedTransparency().set(true));
+            context.waitTicks(20);
+            game.getConnection().waitForChunksRender();
+            compare("improved-transparency");
+            context.runOnClient(client -> client.options.improvedTransparency().set(false));
+        }
 
         shapes();
         context.runOnClient(client -> client.options.cutoutLeaves().set(false));
@@ -286,11 +294,57 @@ public final class RayTracingQa implements FabricClientGameTest {
         checks.put("memory without lights", describe());
     }
 
+    /** Lights next to chunks that aren't loaded can't be ray traced, and have to be drawn with shadow maps beside the others. */
+    private void edgeOfTheWorld() {
+        for (int z = 8; z < 128; z += 8) {
+            command("setblock 0 -60 %d torch".formatted(z));
+        }
+
+        settle();
+        int visible = context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().size());
+        long traced = context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
+                .filter(light -> BlockLightRenderer.INSTANCE.getShadows().isReady(light)).count());
+        checks.put("lights at the edge", "%d of %d ray traced".formatted(traced, visible));
+        check("some lights use shadow maps beside ray tracing", traced > 0 && traced < visible, traced + "/" + visible);
+        check("all of them are drawn", BlockLightRenderer.INSTANCE.getRendered() == visible, BlockLightRenderer.INSTANCE.getRendered());
+        picture("edge-traced");
+        rayTracing(false);
+        picture("edge-maps");
+    }
+
+    private void terrain() {
+        int[][] places = {{0, 0}, {300, 0}, {2000, -1500}, {0, 0}};
+
+        for (int i = 0; i < places.length; i++) {
+            int x = places[i][0];
+            int z = places[i][1];
+            // The height is only known where chunks are loaded.
+            command("forceload add %d %d".formatted(x, z));
+            context.waitTicks(60);
+            command("execute positioned %d 0 %d positioned over motion_blocking run tp @a ~ ~12 ~ 30 35".formatted(x, z));
+            command("forceload remove all");
+            context.waitTicks(10);
+            check("arrived at place " + i, context.computeOnClient(client -> Math.abs(client.player.getX() - x) < 2.0
+                    && Math.abs(client.player.getZ() - z) < 2.0), "%d, %d".formatted(x, z));
+
+            for (int torch = 0; torch < 24; torch++) {
+                command("execute at @a positioned ~%d ~ ~%d positioned over motion_blocking_no_leaves run setblock ~ ~ ~ torch keep"
+                        .formatted(torch % 6 * 6 - 15, torch / 6 * 8 - 4));
+            }
+
+            context.waitTicks(80);
+            game.getConnection().waitForChunksRender();
+            compare("terrain-" + i);
+            checks.put("structure, place " + i, describe());
+            check("lights are ray traced at place " + i, allRayTraced(), describe());
+        }
+    }
+
     private void rejoin() {
         rayTracing(true);
         game.close();
         check("the world is left", context.computeOnClient(client -> client.level == null), "");
-        enter();
+        enter("rt");
         shapes();
         settle();
         check("traces again in another world", allRayTraced(), describe());

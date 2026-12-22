@@ -49,13 +49,17 @@ void main() {
     }
 
     vec4 color = textureGrad(u_BlockTex, v_TexCoord, texCoordDx, texCoordDy) * v_Color;
-    vec3 light = blockLightShadow(alignedPosition, normal, lightRadius, int(u_LightPosition.w));
 
     vec3 cameraToFrag = v_ViewPosition + (alignedPosition - position);
     vec3 reflected = normalize(reflect(cameraToFrag, normal)) * distanceToLight;
     float specularDistance = distance(-alignedPosition, reflected);
     float specular = 0.5 + 2.0 * exp(-specularDistance) * textureGrad(u_MaterialTex, v_TexCoord, texCoordDx, texCoordDy).r * u_LightColor.w;
 
-    light *= (1.0 - distanceToLight / lightRadius) * diffuse * specular * u_LightColor.rgb;
+    vec3 light = (1.0 - distanceToLight / lightRadius) * diffuse * specular * u_LightColor.rgb;
     fragColor = vec4(color.rgb * light * color.a * lightFogFade(v_ViewPosition), 0.0);
+
+    // anything less rounds to nothing when it is added to the 8 bit colour of the screen, so its shadow can't be seen either
+    if (max(fragColor.r, max(fragColor.g, fragColor.b)) >= 0.5 / 255.0) {
+        fragColor.rgb *= blockLightShadow(alignedPosition, normal, lightRadius, int(u_LightPosition.w));
+    }
 }
