@@ -2,7 +2,7 @@
 
 Usage: python3 -I qa/readme_images.py qa/runs/<label>/screenshots docs/images
 
-Writes grid.png (all scenes with the mod on), before-after.png (one row for each scene, without the mod on the left) and
+Writes the grid (all scenes with the mod on), before-after (one row for each scene, without the mod on the left) and
 one pair for each scene. A picture that would be too large as a PNG is saved as a JPEG.
 """
 import sys
