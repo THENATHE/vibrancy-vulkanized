@@ -62,7 +62,16 @@ object SurfaceShading {
         get() = VibrancySettings.rakingLightEnabled && atlas != null
 
     /** Tells apart the pipelines for each combination, empty if both are off. */
-    fun variant(translucent: Boolean) = (if (isShiny) "_faux_pbr" else "") + (if (isRaked && !translucent) "_raking_light" else "")
+    fun variant(translucent: Boolean): String {
+        val isRelief = isRaked && !translucent
+
+        return when {
+            isShiny && isRelief -> "_faux_pbr_raking_light"
+            isShiny -> "_faux_pbr"
+            isRelief -> "_raking_light"
+            else -> ""
+        }
+    }
 
     /**
      * Has to come after the pipeline's blending is set. Raking light also makes hollows darker than the game draws them, which

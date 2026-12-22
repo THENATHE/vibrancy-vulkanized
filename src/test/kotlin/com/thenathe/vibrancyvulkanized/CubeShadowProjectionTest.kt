@@ -40,6 +40,24 @@ class CubeShadowProjectionTest {
     }
 
     @Test
+    fun `the faces of a box are those it is in`() {
+        val random = Random(2)
+
+        repeat(1000) {
+            val min = DoubleArray(3) { random.nextDouble(-20.0, 20.0) }
+            val max = DoubleArray(3) { min[it] + random.nextDouble(0.1, 18.0) }
+            val faces = CubeShadowProjection.facesOf(min[0], min[1], min[2], max[0], max[1], max[2])
+
+            repeat(CubeShadowProjection.FACES) { face ->
+                assertEquals(CubeShadowProjection.isInFace(face, min[0], min[1], min[2], max[0], max[1], max[2]), faces and (1 shl face) != 0)
+            }
+
+            // a box without any would be left out of the shadow map
+            assertTrue(faces != 0)
+        }
+    }
+
+    @Test
     fun `radius is measured to the closest point`() {
         assertTrue(CubeShadowProjection.isInRadius(5.0, 4.0, -1.0, -1.0, 20.0, 1.0, 1.0))
         assertFalse(CubeShadowProjection.isInRadius(5.0, 4.0, 4.0, 4.0, 20.0, 20.0, 20.0))

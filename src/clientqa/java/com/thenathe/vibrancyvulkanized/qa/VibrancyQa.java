@@ -106,6 +106,8 @@ public final class VibrancyQa implements FabricClientGameTest {
                 vanillaLight();
             } else if (scenario.equals("master-off")) {
                 masterOff();
+            } else if (scenario.equals("mobs")) {
+                mobs();
             } else {
                 blockLights();
                 tint();
@@ -899,6 +901,46 @@ public final class VibrancyQa implements FabricClientGameTest {
         } catch (IOException problem) {
             throw new java.io.UncheckedIOException(problem);
         }
+    }
+
+    /** Many models near many lights, standing still, for comparing the pictures of two builds. */
+    private void mobs() {
+        String[] mobs = {"cow", "sheep", "villager", "iron_golem", "slime", "armor_stand", "chicken", "pig"};
+        steadyBlockLight = true;
+        context.runOnClient(client -> client.options.vignette().set(false));
+        clear();
+
+        for (int row = 0; row < 4; row++) {
+            for (int column = 0; column < 8; column++) {
+                command("summon %s %d -60 %d {NoAI:1b,NoGravity:1b,Size:1,Color:0b,Rotation:[%df,0f],equipment:{chest:{id:\"iron_chestplate\"},head:{id:\"diamond_helmet\"}}}"
+                        .formatted(mobs[(row * 3 + column) % mobs.length], column * 3 - 10, row * 3 + 4, 60 * column));
+            }
+        }
+
+        for (int x = -10; x <= 10; x += 5) {
+            command("setblock %d -60 2 torch".formatted(x));
+            command("setblock %d -60 8 torch".formatted(x + 1));
+            command("setblock %d -60 17 chest".formatted(x));
+        }
+
+        stand(0.5, -56, -3.5, 0, 28);
+        command("tick freeze");
+        context.waitTicks(5);
+        context.runOnClient(client -> {
+            client.particleEngine.clearParticles();
+            VibrancySettings.flickerStrength = 0;
+        });
+
+        for (String time : List.of("midnight", "3000", "11000")) {
+            command("time set " + time);
+            context.waitTicks(20);
+            both("mobs-" + time);
+        }
+
+        improvedTransparency(true);
+        both("mobs-improved");
+        improvedTransparency(false);
+        command("tick unfreeze");
     }
 
     private void clear() {

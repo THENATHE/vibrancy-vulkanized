@@ -48,6 +48,19 @@ object CubeShadowProjection {
         return depth > 0 && depth >= max(lateralA, lateralB)
     }
 
+    /** The faces that [isInFace] is true for, one bit each. */
+    fun facesOf(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double): Int {
+        var faces = 0
+
+        for (face in 0 until FACES) {
+            if (isInFace(face, minX, minY, minZ, maxX, maxY, maxZ)) {
+                faces = faces or (1 shl face)
+            }
+        }
+
+        return faces
+    }
+
     fun isInRadius(radius: Double, minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double): Boolean {
         val x = distanceToZero(minX, maxX)
         val y = distanceToZero(minY, maxY)

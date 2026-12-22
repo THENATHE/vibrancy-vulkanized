@@ -10,10 +10,11 @@ object TranslucentDepth {
             renderTerrain(pass, frame)
         }
 
-        for (draw in EntityGeometry.entries.filter { it.isVisible }.flatMap { it.draws }) {
-            if (draw.isTranslucent && LightPipelines.use(pass, LightPipelines.surfaceDepth(draw.format))) {
+        EntityGeometry.drawBatches(pass, { it.key.isTranslucent }, { LightPipelines.surfaceDepth(it) }) { batch ->
+            if (batch.collect { it.isVisible }) {
                 PushConstants.begin().vec4(0f, 0f, 0f, 0f).push(pass)
-                draw.draw(pass)
+                batch.bindTexture(pass)
+                QuadDraws.draw(pass)
             }
         }
     }

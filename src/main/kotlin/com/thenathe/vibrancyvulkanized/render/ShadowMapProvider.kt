@@ -68,27 +68,39 @@ class ShadowMapProvider : LightShadowProvider {
         ShadowMap.empty // has to exist before the render pass that binds it
         updatedMaps = 0
 
-        val keep = VibrancySettings.maxRaytracedLights * 2
-        lights.drop(keep).forEach(::release)
-        val kept = lights.take(keep)
+        val kept = minOf(lights.size, VibrancySettings.maxRaytracedLights * 2)
+
+        for (index in kept until lights.size) {
+            release(lights[index])
+        }
 
         // the visible ones first, the rest gets what is left so that turning around doesn't show unlit places
-        var budget = if (ignoreBudget) maxOf(visible.size, VibrancySettings.shadowMapUpdatesPerFrame) else VibrancySettings.shadowMapUpdatesPerFrame
+        val budget = if (ignoreBudget) maxOf(visible.size, VibrancySettings.shadowMapUpdatesPerFrame) else VibrancySettings.shadowMapUpdatesPerFrame
         ignoreBudget = false
-        for (light in visible.asSequence() + kept.asSequence()) {
-            if (budget <= 0) {
+        val left = updateDirty(visible, visible.size, budget)
+        updateDirty(lights, kept, left)
+        updateAnimated(visible, frame)
+    }
+
+    /** Goes through the first [count] lights and returns what is left of the [budget]. */
+    private fun updateDirty(lights: List<RaytracedLight>, count: Int, budget: Int): Int {
+        var left = budget
+
+        for (index in 0 until count) {
+            if (left <= 0) {
                 break
             }
 
+            val light = lights[index]
             val maps = maps.getOrPut(light) { Maps() }
 
             if (maps.isDirty) {
                 updateStatic(light, maps)
-                budget--
+                left--
             }
         }
 
-        updateAnimated(visible, frame)
+        return left
     }
 
     private fun updateAnimated(visible: List<RaytracedLight>, frame: LightFrame) {

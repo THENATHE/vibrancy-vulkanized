@@ -1,12 +1,13 @@
 package com.thenathe.vibrancyvulkanized.render
 
-import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexFormat
 import com.mojang.renderpearl.api.commands.RenderPass
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology
-import com.mojang.renderpearl.api.textures.FilterMode
 import com.thenathe.vibrancyvulkanized.VibrancySettings
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.StagedVertexBuffer
 import net.minecraft.client.renderer.SubmitNodeStorage
@@ -27,8 +28,9 @@ import net.minecraft.core.BlockPos
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
-import net.typho.vibrancy.Vibrancy
+import net.typho.vibrancy.ext.EntityRenderStateExt
 import net.typho.vibrancy.storage.RaytracedLight
+import java.util.IdentityHashMap
 
 /**
  * Models of entities and block entities for this frame, in one vertex buffer that is separate from the game's. Vertices are
@@ -38,7 +40,8 @@ object EntityGeometry {
     private const val MAX_ENTRIES = 256
     /** Same as the game's own models. */
     const val CUTOUT = 0.1f
-    private const val TINT_CUTOFF = 0.95f
+    const val TINT_CUTOFF = 0.95f
+    const val NO_ENTITY = -1
 
     // parts of render type names that are effects rather than something light falls on
     private val ignoredRenderTypes = listOf(
@@ -53,85 +56,97 @@ object EntityGeometry {
         @JvmField
         val isVisible: Boolean,
         internal val canCastTint: Boolean,
-        /** Null for block entities. */
+        /** [NO_ENTITY] for block entities. */
         @JvmField
-        val entityId: Int?,
+        val entityId: Int,
         internal val submit: (PoseStack, SubmitNodeStorage) -> Unit
     ) {
-        var draws: List<Draw> = listOf()
-            internal set
+        /** Where this is in [entries]. */
+        @JvmField
+        var index = 0
 
-        val castsTint: Boolean
-            get() = draws.any { it.castsTint }
+        var hasSolidDraws = false
+            private set
+        var hasTranslucentDraws = false
+            private set
+        var castsTint = false
+            private set
 
-        fun hasDraws(translucent: Boolean) = draws.any { it.isTranslucent == translucent }
+        val hasDraws: Boolean
+            get() = hasSolidDraws || hasTranslucentDraws
+
+        fun hasDraws(translucent: Boolean) = if (translucent) hasTranslucentDraws else hasSolidDraws
+
+        internal fun onDrawAdded(batch: EntityBatch) {
+            if (batch.key.isTranslucent) {
+                hasTranslucentDraws = true
+            } else {
+                hasSolidDraws = true
+            }
+
+            castsTint = castsTint || batch.key.castsTint
+        }
+
+        fun isReachedBy(light: RaytracedLight) = CubeShadowProjection.isInRadius(
+            light.info.radius.toDouble(),
+            bounds.minX - light.x,
+            bounds.minY - light.y,
+            bounds.minZ - light.z,
+            bounds.maxX - light.x,
+            bounds.maxY - light.y,
+            bounds.maxZ - light.z
+        )
+
+        /** See [CubeShadowProjection.facesOf]. */
+        fun facesSeenFrom(light: RaytracedLight) = CubeShadowProjection.facesOf(
+            bounds.minX - light.x,
+            bounds.minY - light.y,
+            bounds.minZ - light.z,
+            bounds.maxX - light.x,
+            bounds.maxY - light.y,
+            bounds.maxZ - light.z
+        )
     }
 
-    class Draw(
-        @JvmField
-        val format: VertexFormat,
-        private val renderType: PreparedRenderType,
-        private val stagedDraw: StagedVertexBuffer.Draw,
-        /** Drawn after everything solid, and blended with it. */
-        @JvmField
-        val isTranslucent: Boolean,
-        /** Lets light through where it is translucent. */
-        @JvmField
-        val castsTint: Boolean
-    ) {
-        /** The alpha from which it stops light entirely. */
-        val shadowCutoff: Float
-            get() = if (castsTint) TINT_CUTOFF else CUTOUT
-
-        private val texture = renderType.textures.first { it.name == "Sampler0" }
-        private val material = EntityMaterials.of(texture.textureView)
-
-        fun draw(pass: RenderPass) {
-            val info = vertices.getExecuteInfo(stagedDraw) ?: return
-
-            pass.setUniform("u_BlockTex", texture.textureView, texture.sampler)
-            pass.setVertexBuffer(0, info.vertexBuffer.slice())
-            pass.setIndexBuffer(info.indexBuffer(), info.indexType)
-            pass.drawIndexed(info.indexCount, 1, info.firstIndex, info.baseVertex, 0)
-            Vibrancy.drawCallsThisFrame++
-        }
-
-        fun bindMaterial(pass: RenderPass) {
-            pass.setUniform("u_MaterialTex", material, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST))
-        }
+    /** One of the game's feature renderers, with what it has to build for the current entry. */
+    private class ModelBuilder(val renderer: RenderTypeFeatureRenderer<*>) {
+        val submits = ArrayList<SubmitNode>()
     }
 
     private val vertices by lazy { StagedVertexBuffer({ "Vibrancy entities" }, 1 shl 20) }
     private val storage = SubmitNodeStorage()
-    private val renderers: Map<FeatureRendererType<*>, RenderTypeFeatureRenderer<*>> = mapOf(
-        ModelFeatureRenderer.TYPE to ModelFeatureRenderer(),
-        BlockModelFeatureRenderer.TYPE to BlockModelFeatureRenderer(),
-        ItemFeatureRenderer.TYPE to ItemFeatureRenderer(),
-        MovingBlockFeatureRenderer.TYPE to MovingBlockFeatureRenderer(),
-        CustomFeatureRenderer.TYPE to CustomFeatureRenderer()
+    private val buildersByType: Map<FeatureRendererType<*>, ModelBuilder> = mapOf(
+        ModelFeatureRenderer.TYPE to ModelBuilder(ModelFeatureRenderer()),
+        BlockModelFeatureRenderer.TYPE to ModelBuilder(BlockModelFeatureRenderer()),
+        ItemFeatureRenderer.TYPE to ModelBuilder(ItemFeatureRenderer()),
+        MovingBlockFeatureRenderer.TYPE to ModelBuilder(MovingBlockFeatureRenderer()),
+        CustomFeatureRenderer.TYPE to ModelBuilder(CustomFeatureRenderer())
     )
+    private val builders = buildersByType.values.toList()
 
     private var uploaded = false
 
     var entries: List<Entry> = listOf()
         private set
 
+    private val batchesByKey = HashMap<EntityBatch.Key, EntityBatch>()
+    private val byFormat = Comparator<EntityBatch> { a, b -> System.identityHashCode(a.key.format).compareTo(System.identityHashCode(b.key.format)) }
+
+    /** Everything there is to draw of [entries], those with the same vertex format next to each other. */
+    var batches: List<EntityBatch> = listOf()
+        private set
+
+    // what is known about render types and pipelines, of which there are only as many as the game and mods define
+    private val litRenderTypes = HashMap<String, Boolean>()
+    private val blendedPipelines = IdentityHashMap<RenderPipeline, Boolean>()
+
+    // kept for the next frame
+    private val extractedEntities = IntOpenHashSet()
+    private val extractedBlockEntities = LongOpenHashSet()
+
     // debug info
     var lastEntryCount = 0
         private set
-
-    /** Entities a light can reach, in the order they were found. */
-    fun near(light: RaytracedLight): List<Entry> = entries.filter {
-        it.draws.isNotEmpty() && CubeShadowProjection.isInRadius(
-            light.info.radius.toDouble(),
-            it.bounds.minX - light.x,
-            it.bounds.minY - light.y,
-            it.bounds.minZ - light.z,
-            it.bounds.maxX - light.x,
-            it.bounds.maxY - light.y,
-            it.bounds.maxZ - light.z
-        )
-    }
 
     /**
      * Takes over what the game extracted, and adds what is close enough to cast a shadow into view but isn't on screen
@@ -156,6 +171,7 @@ object EntityGeometry {
         }
 
         entries = if (found.size <= MAX_ENTRIES) found else found.sortedBy { it.bounds.distanceToSqr(camera) }.take(MAX_ENTRIES)
+        entries.forEachIndexed { index, entry -> entry.index = index }
     }
 
     private fun extractEntities(camera: Vec3, searchDistance: Int, litDistance: Int, reach: (AABB) -> Boolean, output: MutableList<Entry>) {
@@ -163,7 +179,7 @@ object EntityGeometry {
         val level = minecraft.level ?: return
         val levelState = minecraft.gameRenderer.gameRenderState().levelRenderState
         val dispatcher = minecraft.levelRenderer.entityRenderDispatcher()
-        val extracted = HashSet<Int>()
+        extractedEntities.clear()
 
         fun add(state: EntityRenderState, isVisible: Boolean) {
             val halfWidth = state.boundingBoxWidth / 2.0 + 0.5
@@ -181,13 +197,13 @@ object EntityGeometry {
             }
 
             // skins are drawn as translucent too, but hardly ever are
-            output.add(Entry(bounds, isVisible, state !is AvatarRenderState, state.getData(Vibrancy.entityIdRenderStateKey)) { poseStack, storage ->
+            output.add(Entry(bounds, isVisible, state !is AvatarRenderState, (state as EntityRenderStateExt).`vibrancy$getEntityId`()) { poseStack, storage ->
                 dispatcher.submit(state, levelState.cameraRenderState, state.x - camera.x, state.y - camera.y, state.z - camera.z, poseStack, storage)
             })
         }
 
         for (state in levelState.entityRenderStates) {
-            state.getData(Vibrancy.entityIdRenderStateKey)?.let { extracted.add(it) }
+            extractedEntities.add((state as EntityRenderStateExt).`vibrancy$getEntityId`())
             VanillaEntityShadows.update(state, camera)
             add(state, true)
         }
@@ -195,7 +211,7 @@ object EntityGeometry {
         val tickRateManager = level.tickRateManager()
 
         for (entity in level.entitiesForRendering()) {
-            if (entity.id in extracted || entity.isSpectator || entity.distanceToSqr(camera) > searchDistance * searchDistance || !reach(entity.boundingBox.inflate(0.5))) {
+            if (extractedEntities.contains(entity.id) || entity.isSpectator || entity.distanceToSqr(camera) > searchDistance * searchDistance || !reach(entity.boundingBox.inflate(0.5))) {
                 continue
             }
 
@@ -209,7 +225,7 @@ object EntityGeometry {
         val level = minecraft.level ?: return
         val levelState = minecraft.gameRenderer.gameRenderState().levelRenderState
         val dispatcher = minecraft.levelRenderer.blockEntityRenderDispatcher()
-        val extracted = HashSet<BlockPos>()
+        extractedBlockEntities.clear()
 
         fun add(state: BlockEntityRenderState, isVisible: Boolean) {
             val pos = state.blockPos
@@ -219,7 +235,7 @@ object EntityGeometry {
                 return
             }
 
-            output.add(Entry(bounds, isVisible, true, null) { poseStack, storage ->
+            output.add(Entry(bounds, isVisible, true, NO_ENTITY) { poseStack, storage ->
                 poseStack.pushPose()
                 poseStack.translate(pos.x - camera.x, pos.y - camera.y, pos.z - camera.z)
                 dispatcher.submit(state, poseStack, storage, levelState.cameraRenderState)
@@ -228,7 +244,7 @@ object EntityGeometry {
         }
 
         for (state in levelState.blockEntityRenderStates) {
-            extracted.add(state.blockPos)
+            extractedBlockEntities.add(state.blockPos.asLong())
             add(state, true)
         }
 
@@ -240,7 +256,7 @@ object EntityGeometry {
                 val chunk = level.chunkSource.getChunkNow(chunkX, chunkZ) ?: continue
 
                 for ((pos, blockEntity) in chunk.blockEntities) {
-                    if (pos in extracted || pos.distToCenterSqr(camera) > searchDistance * searchDistance || !reach(AABB(pos).inflate(1.0))) {
+                    if (extractedBlockEntities.contains(pos.asLong()) || pos.distToCenterSqr(camera) > searchDistance * searchDistance || !reach(AABB(pos).inflate(1.0))) {
                         continue
                     }
 
@@ -270,62 +286,123 @@ object EntityGeometry {
         )
         val poseStack = PoseStack()
 
-        renderers.values.forEach { it.beginPrepare(context) }
+        builders.forEach { it.renderer.beginPrepare(context) }
 
         for (entry in entries) {
             entry.submit(poseStack, storage)
 
-            val submits = LinkedHashMap<FeatureRendererType<*>, MutableList<SubmitNode>>()
-
             storage.drainPhases { phase ->
                 phase.sortInto { submit, _ ->
-                    if (submit.featureType() in renderers) {
-                        submits.getOrPut(submit.featureType()) { mutableListOf() }.add(submit)
-                    }
+                    buildersByType[submit.featureType()]?.submits?.add(submit)
                 }
             }
 
-            entry.draws = submits.flatMap { (type, submits) -> prepare(context, renderers.getValue(type), submits, entry.canCastTint) }
+            for (builder in builders) {
+                if (builder.submits.isNotEmpty()) {
+                    prepare(context, builder, entry)
+                }
+            }
         }
 
-        renderers.values.forEach { it.finishPrepare(context) }
+        builders.forEach { it.renderer.finishPrepare(context) }
         vertices.upload()
+        finishBatches()
         uploaded = true
     }
 
-    private fun prepare(context: FeatureFrameContext, renderer: RenderTypeFeatureRenderer<*>, submits: List<SubmitNode>, canCastTint: Boolean): List<Draw> {
+    private fun prepare(context: FeatureFrameContext, builder: ModelBuilder, entry: Entry) {
         @Suppress("UNCHECKED_CAST")
-        (renderer as RenderTypeFeatureRenderer<SubmitNode>).prepareGroup(context, submits, false)
+        val renderer = builder.renderer as RenderTypeFeatureRenderer<SubmitNode>
+        renderer.prepareGroup(context, builder.submits, false)
 
         val group = renderer.groups.last()
-        val draws = group.draws.indices.mapNotNull {
-            val renderType = group.drawRenderTypes[it]
-            val draw = group.draws[it]
 
-            if (isLit(renderType, draw)) {
-                val isBlended = isBlended(renderType)
-                Draw(draw.format, renderType, draw, isBlended, isBlended && canCastTint)
-            } else null
+        for (i in group.draws.indices) {
+            val renderType = group.drawRenderTypes[i]
+            val draw = group.draws[i]
+            val texture = baseTexture(renderType)
+
+            if (texture == null || !isLit(renderType, draw)) {
+                continue
+            }
+
+            val isBlended = isBlended(renderType)
+            val key = EntityBatch.Key(draw.format, texture.textureView, texture.sampler, isBlended, isBlended && entry.canCastTint)
+            val batch = batchesByKey.getOrPut(key) { EntityBatch(key) }
+
+            batch.add(entry, draw)
+            entry.onDrawAdded(batch)
         }
 
         renderer.groups.clear()
-        return draws
+        builder.submits.clear()
     }
 
-    private fun isBlended(renderType: PreparedRenderType) =
-        renderType.pipelineProvider.apply(null)?.colorTargetStates?.any { it?.blendFunction()?.isPresent == true } ?: true
+    /** Textures and skins come and go, so batches that nothing used this time are not kept. */
+    private fun finishBatches() {
+        batchesByKey.values.removeIf { it.size == 0 }
+        batches = batchesByKey.values.sortedWith(byFormat)
+        batches.forEach { it.onUploaded() }
+        // models that the game sorts by distance bring their own indices, but here all are drawn with the shared ones
+        QuadIndices.upload()
+    }
+
+    private fun baseTexture(renderType: PreparedRenderType) = renderType.textures.firstOrNull { it.name == "Sampler0" }
+
+    private fun isBlended(renderType: PreparedRenderType): Boolean {
+        val pipeline = renderType.pipelineProvider.apply(null) ?: return true
+        return blendedPipelines.getOrPut(pipeline) { pipeline.colorTargetStates.any { it?.blendFunction()?.isPresent == true } }
+    }
 
     private fun isLit(renderType: PreparedRenderType, draw: StagedVertexBuffer.Draw) =
         draw.primitiveTopology == PrimitiveTopology.QUADS &&
             draw.format.contains("Position") &&
             draw.format.contains("UV0") &&
-            renderType.textures.any { it.name == "Sampler0" } &&
-            ignoredRenderTypes.none { it in renderType.name }
+            litRenderTypes.getOrPut(renderType.name) { ignoredRenderTypes.none { it in renderType.name } }
+
+    /**
+     * Binds the vertices of all [batches]. Has to follow the pipeline, whose vertex format decides how they are read. Every
+     * draw is a list of quads from the start of the shared indices.
+     */
+    fun bindVertices(pass: RenderPass) {
+        pass.setVertexBuffer(0, (vertices.currentVertexBuffer ?: return).slice())
+        QuadIndices.bind(pass)
+    }
+
+    /**
+     * Calls [draw] for all [batches] that are [wanted][isWanted], with a [pipeline] for their vertex format and their vertices
+     * bound. That only happens again when the format changes. Those whose pipeline doesn't work on this device are left out.
+     */
+    inline fun drawBatches(pass: RenderPass, isWanted: (EntityBatch) -> Boolean, pipeline: (VertexFormat) -> RenderPipeline, draw: (EntityBatch) -> Unit) {
+        var format: VertexFormat? = null
+        var isUsable = false
+
+        for (batch in batches) {
+            if (!isWanted(batch)) {
+                continue
+            }
+
+            if (batch.key.format !== format) {
+                format = batch.key.format
+                isUsable = LightPipelines.use(pass, pipeline(batch.key.format))
+
+                if (isUsable) {
+                    bindVertices(pass)
+                }
+            }
+
+            if (isUsable) {
+                draw(batch)
+            }
+        }
+    }
 
     /** After the last draw of the frame. */
     fun endFrame() {
         lastEntryCount = entries.size
         entries = listOf()
+        batches = listOf()
+        batchesByKey.values.forEach { it.clear() }
 
         if (uploaded) {
             vertices.endFrame()

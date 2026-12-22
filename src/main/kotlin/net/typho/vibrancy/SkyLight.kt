@@ -8,6 +8,7 @@ import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.LightPipelines
 import com.thenathe.vibrancyvulkanized.render.PushConstants
+import com.thenathe.vibrancyvulkanized.render.QuadDraws
 import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider
 import com.thenathe.vibrancyvulkanized.render.SkyShadowProvider
 import com.thenathe.vibrancyvulkanized.render.drawVisibleTerrain
@@ -171,32 +172,40 @@ object SkyLight {
         val camera = Vec3(frame.camera.x, frame.camera.y, frame.camera.z)
         val flags = shadows.bind(pass)
 
-        for (entity in EntityGeometry.entries) {
-            val strength = entityStrength(sqrt(entity.bounds.distanceToSqr(camera)).toFloat())
+        EntityGeometry.drawBatches(pass, { it.key.isTranslucent == translucent && it.hasLightLevel }, { LightPipelines.skyLight(shadows, it, translucent) }) { batch ->
+            batch.bindTexture(pass)
 
-            if (!entity.isVisible || strength <= 0f || !entity.hasDraws(translucent)) {
-                continue
+            // most are close enough to get all of the light and can be drawn together
+            if (batch.collect { it.isVisible && entityStrength(it, camera) == 1f }) {
+                pushEntityConstants(pass, flags, 1f)
+                QuadDraws.draw(pass)
             }
 
-            for (draw in entity.draws) {
-                // without a light level there is no telling whether the sky is above it
-                if (draw.isTranslucent != translucent || !draw.format.contains("UV2") || !LightPipelines.use(pass, LightPipelines.skyLight(shadows, draw.format, translucent))) {
-                    continue
-                }
+            for (part in 0 until batch.size) {
+                val entity = batch.entry(part)
+                val strength = entityStrength(entity, camera)
 
-                PushConstants.begin()
-                    .mat4(shadows.shadowMatrix)
-                    .vec4(0f, 0f, 0f, flags.toFloat())
-                    .vec4(lightDirection.x, lightDirection.y, lightDirection.z, 0f)
-                    .vec4(lightColor.x * strength, lightColor.y * strength, lightColor.z * strength, 0f)
-                    .push(pass)
-                draw.draw(pass)
+                if (entity.isVisible && strength > 0f && strength < 1f) {
+                    batch.collect(part)
+                    pushEntityConstants(pass, flags, strength)
+                    QuadDraws.draw(pass)
+                }
             }
         }
     }
 
+    private fun pushEntityConstants(pass: RenderPass, flags: Int, strength: Float) {
+        PushConstants.begin()
+            .mat4(shadows.shadowMatrix)
+            .vec4(0f, 0f, 0f, flags.toFloat())
+            .vec4(lightDirection.x, lightDirection.y, lightDirection.z, 0f)
+            .vec4(lightColor.x * strength, lightColor.y * strength, lightColor.z * strength, 0f)
+            .push(pass)
+    }
+
     /** Entities further away than their shadows reach are not lit, so the light on them fades out before that. */
-    private fun entityStrength(distance: Float): Float {
+    private fun entityStrength(entity: EntityGeometry.Entry, camera: Vec3): Float {
+        val distance = sqrt(entity.bounds.distanceToSqr(camera)).toFloat()
         val end = VibrancySettings.skyLightEntityShadowDistance.toFloat()
         return ((end - distance) / (end * 0.25f)).coerceIn(0f, 1f)
     }

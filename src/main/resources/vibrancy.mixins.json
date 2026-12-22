@@ -15,6 +15,7 @@
     "collection.AbstractBlockRenderContextMixin",
     "collection.BlockMixin",
     "collection.DefaultChunkRendererAccessor",
+    "collection.EntityRenderStateMixin",
     "collection.EntityRendererMixin",
     "collection.RenderRegionAccessor",
     "collection.SodiumWorldRendererAccessor",

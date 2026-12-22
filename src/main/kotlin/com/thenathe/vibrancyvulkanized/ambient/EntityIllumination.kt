@@ -9,7 +9,9 @@ import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.LightPipelines
 import com.thenathe.vibrancyvulkanized.render.PushConstants
+import com.thenathe.vibrancyvulkanized.render.QuadDraws
 import com.thenathe.vibrancyvulkanized.rt.SurfaceTracer
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.ints.IntArrayList
 import net.minecraft.client.Minecraft
 import net.minecraft.world.phys.Vec3
@@ -40,7 +42,7 @@ object EntityIllumination {
         var secondsLeft = 0f
     }
 
-    private val slots = HashMap<Int, Slot>()
+    private val slots = Int2ObjectOpenHashMap<Slot>()
     private val freeRows = IntArrayList(IntArray(SurfaceTracer.MAX_ENTITIES) { SurfaceTracer.MAX_ENTITIES - 1 - it })
     private var camera = Vec3.ZERO
     private var lastFrame = 0L
@@ -75,10 +77,10 @@ object EntityIllumination {
         slots.values.forEach { it.isUsed = false }
 
         for (entity in EntityGeometry.entries) {
-            val id = entity.entityId ?: continue
+            val id = entity.entityId
             val center = entity.bounds.center
 
-            if (!entity.isVisible || entity.draws.isEmpty() || strengthAt(center.x, center.y, center.z) <= 0f) {
+            if (id == EntityGeometry.NO_ENTITY || !entity.isVisible || !entity.hasDraws || strengthAt(center.x, center.y, center.z) <= 0f) {
                 continue
             }
 
@@ -111,28 +113,28 @@ object EntityIllumination {
         val nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
         val linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
 
-        for (entity in EntityGeometry.entries) {
-            val slot = slots[entity.entityId ?: continue]
-            val center = entity.bounds.center
+        pass.setUniform("u_LightTex", Minecraft.getInstance().gameRenderer.lightmap(), linear)
+        pass.setUniform("u_EntityLightTex", texture, nearest)
 
-            if (slot == null || !entity.isVisible || !entity.hasDraws(translucent)) {
-                continue
-            }
+        EntityGeometry.drawBatches(pass, { it.key.isTranslucent == translucent && it.hasLightLevel }, { LightPipelines.entityIllumination(it, translucent) }) { batch ->
+            batch.bindTexture(pass)
 
-            val strength = AmbientLight.BOUNCE_GAIN * VibrancySettings.globalIlluminationStrength * strengthAt(center.x, center.y, center.z)
+            for (part in 0 until batch.size) {
+                val entity = batch.entry(part)
+                val slot = slots[entity.entityId]
 
-            for (draw in entity.draws) {
-                // without a light level there is no telling how bright it is already
-                if (draw.isTranslucent != translucent || !draw.format.contains("UV2") || !LightPipelines.use(pass, LightPipelines.entityIllumination(draw.format, translucent))) {
+                if (slot == null || !entity.isVisible) {
                     continue
                 }
 
-                pass.setUniform("u_LightTex", Minecraft.getInstance().gameRenderer.lightmap(), linear)
-                pass.setUniform("u_EntityLightTex", texture, nearest)
+                val center = entity.bounds.center
+                val strength = AmbientLight.BOUNCE_GAIN * VibrancySettings.globalIlluminationStrength * strengthAt(center.x, center.y, center.z)
+
                 PushConstants.begin()
                     .vec4(slot.row.toFloat(), strength, 0f, 0f)
                     .push(pass)
-                draw.draw(pass)
+                batch.collect(part)
+                QuadDraws.draw(pass)
             }
         }
     }

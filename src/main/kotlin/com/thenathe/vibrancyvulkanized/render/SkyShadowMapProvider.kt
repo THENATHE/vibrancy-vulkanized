@@ -210,12 +210,11 @@ class SkyShadowMapProvider : SkyShadowProvider {
 
     private fun drawEntities(frame: LightFrame) {
         val distance = VibrancySettings.skyLightEntityShadowDistance.toDouble()
-        val entities = EntityGeometry.entries.filter {
-            it.draws.isNotEmpty() && it.bounds.distanceToSqr(Vec3(frame.camera.x, frame.camera.y, frame.camera.z)) <= distance * distance
-        }
+        val camera = Vec3(frame.camera.x, frame.camera.y, frame.camera.z)
+        val isNear = { entry: EntityGeometry.Entry -> entry.hasDraws && entry.bounds.distanceToSqr(camera) <= distance * distance }
 
-        hasDynamic = entities.isNotEmpty()
-        hasDynamicTint = translucent != null && entities.any { it.castsTint }
+        hasDynamic = EntityGeometry.entries.any(isNear)
+        hasDynamicTint = translucent != null && EntityGeometry.entries.any { it.castsTint && isNear(it) }
 
         if (!hasDynamic) {
             return
@@ -228,28 +227,27 @@ class SkyShadowMapProvider : SkyShadowProvider {
             Matrix4f()
         )
 
-        drawEntities(dynamic!!, entities.flatMap { it.draws }, matrix)
+        drawEntities(dynamic!!, matrix, isNear)
 
         if (hasDynamicTint) {
             val tint = dynamicTint ?: ShadowMap(solid!!.width / 4, solid!!.height / 4, true, "Sky light entity tint map").also { dynamicTint = it }
-            drawEntities(tint, entities.flatMap { it.draws }.filter { it.castsTint }, matrix)
+            drawEntities(tint, matrix, isNear)
         }
     }
 
-    private fun drawEntities(map: ShadowMap, draws: List<EntityGeometry.Draw>, matrix: Matrix4f) {
+    private fun drawEntities(map: ShadowMap, matrix: Matrix4f, isNear: (EntityGeometry.Entry) -> Boolean) {
         val isTint = map.hasColor
 
         map.update({ if (isTint) "Update sky light entity tint map" else "Update sky light entity shadow map" }) { pass ->
-            for (draw in draws) {
-                if (!LightPipelines.use(pass, LightPipelines.skyLightShadowMap(isTint, draw.format))) {
-                    continue
+            EntityGeometry.drawBatches(pass, { !isTint || it.key.castsTint }, { LightPipelines.skyLightShadowMap(isTint, it) }) { batch ->
+                if (batch.collect(isNear)) {
+                    PushConstants.begin()
+                        .mat4(matrix)
+                        .vec4(0f, 0f, 0f, if (isTint || !hasDynamicTint) EntityGeometry.CUTOUT else batch.shadowCutoff)
+                        .push(pass)
+                    batch.bindTexture(pass)
+                    QuadDraws.draw(pass)
                 }
-
-                PushConstants.begin()
-                    .mat4(matrix)
-                    .vec4(0f, 0f, 0f, if (isTint || !hasDynamicTint) EntityGeometry.CUTOUT else draw.shadowCutoff)
-                    .push(pass)
-                draw.draw(pass)
             }
         }
     }

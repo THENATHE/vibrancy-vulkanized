@@ -11,6 +11,7 @@ import com.thenathe.vibrancyvulkanized.render.LightLimit
 import com.thenathe.vibrancyvulkanized.render.LightPipelines
 import com.thenathe.vibrancyvulkanized.render.LightShadowProvider
 import com.thenathe.vibrancyvulkanized.render.PushConstants
+import com.thenathe.vibrancyvulkanized.render.QuadDraws
 import com.thenathe.vibrancyvulkanized.render.ScissorRect
 import com.thenathe.vibrancyvulkanized.rt.RayBudget
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
@@ -87,6 +88,8 @@ open class RaytracedLight(
         protected set
     var sections: Map<RenderRegion, List<RenderSection>> = mapOf()
         protected set
+    /** The same as [sections], for going through all of them. */
+    private var allSections: List<RenderSection> = listOf()
     private val draws = mutableListOf<RegionDraws>()
 
     init {
@@ -112,6 +115,7 @@ open class RaytracedLight(
             it.translucent?.close()
         }
         draws.clear()
+        hasTranslucentDraws = false
     }
 
     fun updateDistance(camera: CameraTransform) {
@@ -130,9 +134,7 @@ open class RaytracedLight(
         lastVisible = frame
     }
 
-    fun isCulled(viewport: Viewport): Boolean {
-        return !sections.any { (_, sections) -> sections.any { it.isVisible(viewport) } }
-    }
+    fun isCulled(viewport: Viewport) = allSections.none { it.isVisible(viewport) }
 
     /** Whether any part of a section can be lit. Sections keep a block of slack for models that reach out of them. */
     fun reaches(section: RenderSection) = CubeShadowProjection.isInRadius(
@@ -165,6 +167,7 @@ open class RaytracedLight(
         }
 
         this.sections = sections
+        allSections = sections.values.flatten()
 
         sections.forEach { (region, sections) ->
             sections.forEach { section ->
@@ -204,6 +207,8 @@ open class RaytracedLight(
 
             draws.add(RegionDraws(region, (region as RenderRegionExt).`vibrancy$getGeometryVersion`(), solid, translucent))
         }
+
+        hasTranslucentDraws = draws.any { it.translucent != null }
     }
 
     private inline fun collectDraws(
@@ -265,8 +270,8 @@ open class RaytracedLight(
         return true
     }
 
-    val hasTranslucentDraws: Boolean
-        get() = draws.any { it.translucent != null }
+    var hasTranslucentDraws = false
+        private set
 
     /** [share] is how much of the light to add, the rest comes from drawing it with another provider. */
     fun render(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, share: Float, translucent: Boolean): Boolean {
@@ -299,7 +304,7 @@ open class RaytracedLight(
                 .vec4(frame.ageOf(region), region.id.toFloat(), VibrancySettings.specularExponent, 0f)
                 .also { shadows.writeShadowData(it, this) }
                 .push(pass)
-            pass.setVertexBuffer(0, resources.geometryBuffer.slice())
+            BlockLightRenderer.bindGeometry(pass, resources.geometryBuffer)
             list.draw(pass)
         }
 
@@ -307,21 +312,15 @@ open class RaytracedLight(
     }
 
     fun renderDynamic(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, share: Float, translucent: Boolean) {
-        val entities = EntityGeometry.near(this).filter { it.isVisible && it.hasDraws(translucent) }
-
-        if (entities.isEmpty() || !setScissor(pass, frame)) {
+        if (EntityGeometry.entries.none { isLit(it, translucent) } || !setScissor(pass, frame)) {
             return
         }
 
         val flags = BlockLightRenderer.bindShadows(pass, this, shadows)
         val color = color(frame, share)
 
-        for (entity in entities) {
-            for (draw in entity.draws) {
-                if (draw.isTranslucent != translucent || !LightPipelines.use(pass, LightPipelines.blockLight(shadows, draw.format, translucent))) {
-                    continue
-                }
-
+        EntityGeometry.drawBatches(pass, { it.key.isTranslucent == translucent }, { LightPipelines.blockLight(shadows, it, translucent) }) { batch ->
+            if (batch.collect { isLit(it, translucent) }) {
                 PushConstants.begin()
                     .vec4(0f, 0f, 0f, info.radius)
                     .vec4(
@@ -334,9 +333,12 @@ open class RaytracedLight(
                     .vec4(0f, 0f, VibrancySettings.specularExponent, 0f)
                     .also { shadows.writeShadowData(it, this) }
                     .push(pass)
-                draw.bindMaterial(pass)
-                draw.draw(pass)
+                batch.bindTexture(pass)
+                batch.bindMaterial(pass)
+                QuadDraws.draw(pass)
             }
         }
     }
+
+    private fun isLit(entity: EntityGeometry.Entry, translucent: Boolean) = entity.isVisible && entity.hasDraws(translucent) && entity.isReachedBy(this)
 }

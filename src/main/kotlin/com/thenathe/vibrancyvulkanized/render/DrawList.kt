@@ -70,14 +70,7 @@ class DrawList private constructor(commands: IntArray, private val count: Int) :
     fun draw(pass: RenderPass) {
         when (mode) {
             DrawMode.SEPARATE -> pass.multiDrawIndexed(indexOffsets!!, indexCounts!!, baseVertices!!, count)
-            DrawMode.INTERLEAVED -> {
-                val limit = RenderSystem.getDevice().deviceInfo.limits().maxMultiDrawDirectInterleavedDrawCount().coerceAtLeast(1)
-
-                for (start in 0 until count step limit) {
-                    val drawCount = minOf(limit, count - start)
-                    pass.multiDrawIndexed(interleaved!!.slice(start * 3, drawCount * 3), 1, 0, drawCount)
-                }
-            }
+            DrawMode.INTERLEAVED -> interleaved!!.drawInterleaved(pass, count)
             DrawMode.INDIRECT -> {
                 val limit = RenderSystem.getDevice().deviceInfo.limits().maxDrawIndirectDrawCount().coerceAtLeast(1)
 

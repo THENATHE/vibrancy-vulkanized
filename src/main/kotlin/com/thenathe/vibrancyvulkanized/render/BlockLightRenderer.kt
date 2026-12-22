@@ -1,6 +1,7 @@
 package com.thenathe.vibrancyvulkanized.render
 
 import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.renderpearl.api.buffers.GpuBuffer
 import com.mojang.renderpearl.api.commands.RenderPass
 import com.mojang.renderpearl.api.textures.FilterMode
 import com.mojang.renderpearl.api.textures.GpuTextureView
@@ -51,9 +52,20 @@ object BlockLightRenderer {
     private var lastFrameTime = 0L
     private var frameSeconds = 0f
 
-    /** The lights on screen that are drawn, sorted by distance. */
-    var visible: List<RaytracedLight> = listOf()
-        private set
+    // only filled during prepare, and kept because a world can have thousands of lights
+    private val lights = ArrayList<RaytracedLight>()
+    private val onScreen = ArrayList<RaytracedLight>()
+    private val byDistance = Comparator<RaytracedLight> { a, b -> a.distanceSquared.compareTo(b.distanceSquared) }
+
+    private val drawn = ArrayList<RaytracedLight>()
+
+    /** The lights on screen that are drawn, sorted by distance. The same list every frame, with other contents. */
+    val visible: List<RaytracedLight>
+        get() = drawn
+
+    /** The vertices that are bound while terrain is lit, lights near each other are mostly in the same region. */
+    private var boundGeometry: GpuBuffer? = null
+
     var total = 0
         private set
     var collected = 0
@@ -71,14 +83,12 @@ object BlockLightRenderer {
 
     /** For everything that happens outside of render passes. */
     fun prepare(frame: LightFrame) {
-        val lights = ArrayList<RaytracedLight>()
-
         if (VibrancySettings.raytracedLightsEnabled) {
             Vibrancy.allBlockLightStorages().forEach { lights.addAll(it.raytracedLights.values) }
         }
 
         lights.forEach { it.updateDistance(frame.camera) }
-        lights.sortBy { it.distanceSquared }
+        lights.sortWith(byDistance)
 
         total = lights.size
         collected = 0
@@ -94,14 +104,18 @@ object BlockLightRenderer {
             }
         }
 
-        val onScreen = lights.filter { !it.collectDirty && !it.isCulled(frame.viewport) }
-        visible = onScreen.take(VibrancySettings.maxRaytracedLights)
+        lights.filterTo(onScreen) { !it.collectDirty && !it.isCulled(frame.viewport) }
+        drawn.clear()
+        drawn.addAll(onScreen.subList(0, minOf(onScreen.size, VibrancySettings.maxRaytracedLights)))
         updateLimitFades(onScreen.size)
         visible.forEach { it.prepareDraws() }
 
         noMaterial
         updateShadows(lights, frame)
         EntityShadowMaps.update(if (shadows.hasEntityShadows) listOf() else visible, frame)
+
+        lights.clear()
+        onScreen.clear()
     }
 
     private fun updateShadows(lights: List<RaytracedLight>, frame: LightFrame) {
@@ -184,18 +198,17 @@ object BlockLightRenderer {
             rendered = 0
         }
 
-        val candidates = if (translucent) visible.filter { it.hasTranslucentDraws } else visible
-
         for (provider in providers) {
-            val lights = candidates.filter { shareOf(it, provider) > 0f }
-
-            if (lights.isNotEmpty()) {
-                render(pass, frame, provider, lights, translucent)
+            if (visible.any { isDrawn(it, provider, translucent) }) {
+                render(pass, frame, provider, translucent)
             }
         }
     }
 
-    private fun render(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, lights: List<RaytracedLight>, translucent: Boolean) {
+    private fun isDrawn(light: RaytracedLight, provider: LightShadowProvider, translucent: Boolean) =
+        (!translucent || light.hasTranslucentDraws) && shareOf(light, provider) > 0f
+
+    private fun render(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider, translucent: Boolean) {
         val pipeline = LightPipelines.blockLight(shadows, translucent = translucent)
 
         if (!LightPipelines.use(pass, pipeline)) {
@@ -208,8 +221,13 @@ object BlockLightRenderer {
 
         bindTerrainTextures(pass)
         QuadIndices.bind(pass)
+        boundGeometry = null
 
-        for (light in lights) {
+        for (light in visible) {
+            if (!isDrawn(light, shadows, translucent)) {
+                continue
+            }
+
             // the game only animates sprites that are on screen in one of its own atlases
             light.animatedTextures.forEach { SpriteUtil.INSTANCE.markSpriteActive(it) }
 
@@ -220,12 +238,23 @@ object BlockLightRenderer {
         }
 
         pass.disableScissor()
+        boundGeometry = null
+    }
+
+    /** Only for [RaytracedLight.render]. */
+    fun bindGeometry(pass: RenderPass, buffer: GpuBuffer) {
+        if (boundGeometry !== buffer) {
+            pass.setVertexBuffer(0, buffer.slice())
+            boundGeometry = buffer
+        }
     }
 
     fun renderEntities(pass: RenderPass, frame: LightFrame, translucent: Boolean) {
         if (EntityGeometry.entries.none { it.isVisible && it.hasDraws(translucent) }) {
             return
         }
+
+        val providers = providers
 
         for (light in visible) {
             for (provider in providers) {
