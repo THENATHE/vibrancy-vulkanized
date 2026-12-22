@@ -426,8 +426,8 @@ object Vibrancy : ClientModInitializer {
         RayTracing.init()
 
         val resources = ResourceLoader.get(PackType.CLIENT_RESOURCES)
-        resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader)
-        resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader)
+        resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader.INSTANCE)
+        resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader.INSTANCE)
         resources.registerReloadListener(id("entity_materials"), EntityMaterials)
         resources.registerReloadListener(id("surfaces"), SurfaceFiles)
         resources.registerReloadListener(id("retry_shaders"), ResourceManagerReloadListener {

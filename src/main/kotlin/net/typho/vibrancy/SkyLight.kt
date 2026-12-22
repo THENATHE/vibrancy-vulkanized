@@ -89,7 +89,7 @@ object SkyLight {
             skyMatrix.rotateY(Math.toRadians(state.yAngle.toDouble() + 180).toFloat())
             gameState.lightmapRenderState.skyLightColor.mul(END_FLASH_BRIGHTNESS * intensity, lightColor)
         } else {
-            val info = SkyLightInfoLoader.registry[level.dimension().identifier()] ?: return false
+            val info = SkyLightInfoLoader.getRegistry()[level.dimension().identifier()] ?: return false
             val skyRenderState = gameState.levelRenderState.skyRenderState
 
             if (skyRenderState.skybox != DimensionType.Skybox.OVERWORLD) {
