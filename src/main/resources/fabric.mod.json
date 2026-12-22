@@ -25,7 +25,8 @@
     ]
   },
   "mixins": [
-    "vibrancy.mixins.json"
+    "vibrancy.mixins.json",
+    "vibrancy_rt.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.20.1",

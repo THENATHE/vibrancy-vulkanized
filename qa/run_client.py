@@ -47,6 +47,7 @@ parser.add_argument("--username", default="VibrancyTester")
 parser.add_argument("--extra-jar", action="append", default=[])
 parser.add_argument("--kotlin-jar", help="a Fabric Language Kotlin jar in place of the one built against")
 parser.add_argument("--prop", action="append", default=[])
+parser.add_argument("--jvm-prop", action="append", default=[], help="KEY=VALUE for a system property of the mod, such as vibrancy.rt.simulateMissing=true")
 parser.add_argument("--gpu-display", action="store_true", help="headless gamescope in place of Xvfb, for OpenGL on the GPU")
 parser.add_argument("--env", action="append", default=[], help="KEY=VALUE for the client, such as Mesa overrides")
 parser.add_argument("--game", default="26.4", help="the game version to run, from the launcher's files")
@@ -83,7 +84,7 @@ mods = [PROJECT / "build/qa/vibrancy-vulkanized-clientqa-1.jar",
         artifact("net.fabricmc.fabric-api", "fabric-api", "0.169.2+26.4"),
         artifact("net.fabricmc.fabric-api", "fabric-client-gametest-api-v1", "6.0.25+fae1020b72"),
         kotlin,
-        PROJECT.parent / "vibrancy-vulkanized-ref/jars/sodium-fabric-0.9.4+mc26.4.jar",
+        artifact("net.caffeinemc", "sodium-fabric", "0.9.4+mc26.4"),
         Path(args.mod_jar)]
 mods += [Path(extra) for extra in args.extra_jar]
 for mod in mods:
@@ -122,6 +123,7 @@ command = ["choom", "-n", "500", "--", str(JAVA), "-Xmx2G", "-XX:ActiveProcessor
            "-Dfabric.client.gametest.timeout=12000",
            f"-Dvibrancy.qa.scenario={args.scenario}", f"-Dvibrancy.qa.size={args.size}",
            *[f"-Dvibrancy.qa.{prop}" for prop in args.prop],
+           *[f"-D{prop}" for prop in args.jvm_prop],
            f"-Dorg.lwjgl.librarypath={natives}", f"-Djava.library.path={natives}", "-Dfabric.log.disableAnsi=true",
            "-cp", os.pathsep.join(map(str, dict.fromkeys(classpath))), "net.fabricmc.loader.impl.launch.knot.KnotClient",
            "--gameDir", str(game), "--version", args.game, "--graphicsBackend", args.api, "--accessToken", "0", "--username", args.username,

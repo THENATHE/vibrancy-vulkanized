@@ -1,0 +1,128 @@
+package com.thenathe.vibrancyvulkanized.rt;
+
+import com.mojang.blaze3d.vertex.VertexSorting;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Stream;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SectionBufferBuilderPack;
+import net.minecraft.client.renderer.chunk.RenderSectionRegion;
+import net.minecraft.client.renderer.chunk.SectionCompiler;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.material.Fluids;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Turns chunk sections into quads on one background thread, with the game's own section compiler. The terrain the game
+ * (or Sodium) draws is left alone: neither renderer meshes what the camera has not seen, which a shadow needs all the
+ * same, and both mesh again for every light change, which a shadow does not.
+ */
+final class SectionMesher {
+    record Result(long section, long version, SectionMesh mesh) {
+    }
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("Vibrancy ray tracing");
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "Vibrancy section mesher");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY + 1);
+        return thread;
+    });
+    /** Also the lock that keeps {@code closed} from being set between checking it and adding a mesh. */
+    private final ArrayDeque<Result> finished = new ArrayDeque<>();
+    private final SectionCompiler compiler;
+    private final List<SectionMesh.AtlasArea> water;
+    /** Only touched on the worker. */
+    private final SectionBufferBuilderPack buffers = new SectionBufferBuilderPack();
+    private volatile long nanoseconds;
+    private volatile int meshed;
+    private volatile boolean closed;
+
+    SectionMesher(Minecraft client) {
+        // No smooth lighting: it is the slowest part of meshing and only changes vertex colours.
+        compiler = new SectionCompiler(false, client.options.cutoutLeaves().get(), client.getModelManager().getBlockStateModelSet(),
+                client.getModelManager().getFluidStateModelSet(), client.getBlockColors());
+        var model = client.getModelManager().getFluidStateModelSet().get(Fluids.WATER.defaultFluidState());
+        water = Stream.of(model.stillMaterial(), model.flowingMaterial(), model.overlayMaterial())
+                .filter(material -> material != null)
+                .map(SectionMesher::areaOf)
+                .toList();
+    }
+
+    private static SectionMesh.AtlasArea areaOf(Material.Baked material) {
+        var sprite = material.sprite();
+        return new SectionMesh.AtlasArea(sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
+    }
+
+    void submit(long section, long version, RenderSectionRegion region) {
+        worker.execute(() -> {
+            if (closed) {
+                return;
+            }
+            long start = System.nanoTime();
+            SectionMesh mesh = mesh(section, region);
+            nanoseconds += System.nanoTime() - start;
+            meshed++;
+            synchronized (finished) {
+                if (closed) {
+                    mesh.free();
+                } else {
+                    finished.add(new Result(section, version, mesh));
+                }
+            }
+        });
+    }
+
+    private SectionMesh mesh(long section, RenderSectionRegion region) {
+        SectionCompiler.Results results = null;
+        try {
+            results = compiler.compile(SectionPos.of(section), region, VertexSorting.DISTANCE_TO_ORIGIN, buffers);
+            return SectionMesh.decode(results.renderedLayers, water);
+        } catch (RuntimeException exception) {
+            LOGGER.warn("Section {} casts no ray traced shadows, it could not be meshed", SectionPos.of(section), exception);
+            return SectionMesh.empty();
+        } finally {
+            if (results != null) {
+                results.release();
+            }
+            buffers.discardAll();
+        }
+    }
+
+    List<Result> takeFinished(int limit) {
+        List<Result> results = new ArrayList<>();
+        synchronized (finished) {
+            while (results.size() < limit && !finished.isEmpty()) {
+                results.add(finished.remove());
+            }
+        }
+        return results;
+    }
+
+    int meshed() {
+        return meshed;
+    }
+
+    double averageMilliseconds() {
+        return meshed == 0 ? 0.0 : nanoseconds / 1.0e6 / meshed;
+    }
+
+    /** Returns at once. What is still being meshed is thrown away by the worker, which then ends. */
+    void close() {
+        synchronized (finished) {
+            closed = true;
+            finished.forEach(result -> result.mesh().free());
+            finished.clear();
+        }
+        if (!worker.isShutdown()) {
+            worker.execute(buffers::close);
+            worker.shutdown();
+        }
+    }
+}

@@ -25,6 +25,9 @@ object VibrancySettings {
     var specularStrength = 1f
     @JvmField
     var flickerStrength = 1f
+    /** Terrain shadows of block lights from ray tracing in place of shadow maps, where [com.thenathe.vibrancyvulkanized.rt.RayTracing] can. */
+    @JvmField
+    var rayTracingEnabled = false
 
     @JvmField
     var entityShadowsEnabled = true

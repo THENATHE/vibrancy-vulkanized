@@ -1,5 +1,10 @@
-#version 330
+#version 460
 #extension GL_ARB_separate_shader_objects : require
+#ifdef RAY_QUERY
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+#endif
 
 #include <sodium:globals.glsl>
 #include <vibrancy:block_light.glsl>

@@ -38,6 +38,12 @@ public final class VibrancyQa implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         this.context = context;
         String scenario = System.getProperty("vibrancy.qa.scenario", "all");
+
+        // RayTracingQa's
+        if (scenario.startsWith("rt")) {
+            return;
+        }
+
         String[] size = System.getProperty("vibrancy.qa.size", "854x480").split("x");
         String drawMode = System.getProperty("vibrancy.qa.drawMode");
 

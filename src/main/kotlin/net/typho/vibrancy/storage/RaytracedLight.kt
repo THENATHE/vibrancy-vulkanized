@@ -8,6 +8,7 @@ import com.thenathe.vibrancyvulkanized.render.DrawList
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.LightPipelines
+import com.thenathe.vibrancyvulkanized.render.LightShadowProvider
 import com.thenathe.vibrancyvulkanized.render.PushConstants
 import com.thenathe.vibrancyvulkanized.render.ScissorRect
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer
@@ -217,12 +218,12 @@ open class RaytracedLight(
         return true
     }
 
-    fun render(pass: RenderPass, frame: LightFrame): Boolean {
+    fun render(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider): Boolean {
         if (!setScissor(pass, frame)) {
             return false
         }
 
-        val flags = BlockLightRenderer.bindShadows(pass, this)
+        val flags = BlockLightRenderer.bindShadows(pass, this, shadows)
         val color = color(frame)
 
         for (draws in draws) {
@@ -244,7 +245,7 @@ open class RaytracedLight(
                     flags.toFloat()
                 )
                 .vec4(color.x, color.y, color.z, VibrancySettings.specularStrength)
-                .also { BlockLightRenderer.shadows.writeShadowData(it, this) }
+                .also { shadows.writeShadowData(it, this) }
                 .push(pass)
             pass.setVertexBuffer(0, resources.geometryBuffer.slice())
             list.draw(pass)
@@ -253,19 +254,19 @@ open class RaytracedLight(
         return true
     }
 
-    fun renderDynamic(pass: RenderPass, frame: LightFrame) {
+    fun renderDynamic(pass: RenderPass, frame: LightFrame, shadows: LightShadowProvider) {
         val entities = EntityGeometry.near(this).filter { it.isVisible }
 
         if (entities.isEmpty() || !setScissor(pass, frame)) {
             return
         }
 
-        val flags = BlockLightRenderer.bindShadows(pass, this)
+        val flags = BlockLightRenderer.bindShadows(pass, this, shadows)
         val color = color(frame)
 
         for (entity in entities) {
             for (draw in entity.draws) {
-                if (!LightPipelines.use(pass, LightPipelines.blockLight(BlockLightRenderer.shadows, draw.format))) {
+                if (!LightPipelines.use(pass, LightPipelines.blockLight(shadows, draw.format))) {
                     continue
                 }
 
@@ -278,7 +279,7 @@ open class RaytracedLight(
                         flags.toFloat()
                     )
                     .vec4(color.x, color.y, color.z, VibrancySettings.specularStrength)
-                    .also { BlockLightRenderer.shadows.writeShadowData(it, this) }
+                    .also { shadows.writeShadowData(it, this) }
                     .push(pass)
                 draw.bindMaterial(pass)
                 draw.draw(pass)
