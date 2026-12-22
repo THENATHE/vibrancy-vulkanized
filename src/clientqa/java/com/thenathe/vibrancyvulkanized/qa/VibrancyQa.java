@@ -73,7 +73,7 @@ public final class VibrancyQa implements FabricClientGameTest {
 
             checks.put("draw mode", context.computeOnClient(client -> DrawMode.getCurrent().name()));
             game = context.worldBuilder()
-                    .setUseConsistentSettings(!scenario.equals("travel"))
+                    .setUseConsistentSettings(!scenario.equals("travel") && !scenario.equals("beside"))
                     .adjustSettings(settings -> settings.setSeed("26"))
                     .create();
             game.getConnection().waitForChunksRender();
@@ -118,6 +118,8 @@ public final class VibrancyQa implements FabricClientGameTest {
                 offenders();
             } else if (scenario.equals("crowd")) {
                 crowd();
+            } else if (scenario.equals("beside")) {
+                beside();
             } else {
                 blockLights();
                 tint();
@@ -1088,6 +1090,53 @@ public final class VibrancyQa implements FabricClientGameTest {
             int count = EntityShadowMaps.INSTANCE.getCount();
             check("entity shadows from %d lights".formatted(most), count == most, count);
             both("crowd-" + most);
+        }
+    }
+
+    /** One view of generated land with all that changes how terrain is drawn, for runs with other mods that do so too. */
+    private void beside() {
+        command("time set 3000");
+        command("execute as @a at @s positioned over motion_blocking run tp @s ~ ~10 ~ 30 18");
+        context.waitTicks(40);
+        game.getConnection().waitForChunksRender();
+
+        for (int torch = 0; torch < 12; torch++) {
+            command("execute at @a positioned ~%d ~ ~%d positioned over motion_blocking_no_leaves run setblock ~ ~ ~ torch keep"
+                    .formatted(torch % 4 * 7 - 16, torch / 4 * 9 + 6));
+        }
+
+        for (String time : List.of("3000", "11500", "midnight")) {
+            command("time set " + time);
+            context.waitTicks(40);
+            context.runOnClient(client -> VibrancySettings.enabled = false);
+            still(time + "-off");
+            context.runOnClient(client -> VibrancySettings.enabled = true);
+            still(time + "-defaults");
+            context.runOnClient(client -> VibrancySettings.vanillaLight = VanillaLightMode.SMOOTH);
+            waitForAmbientLight();
+            still(time + "-smooth");
+            context.runOnClient(client -> VibrancySettings.globalIllumination = GlobalIllumination.ON);
+            waitForAmbientLight();
+            still(time + "-both");
+            checks.put("light volume, " + time, AmbientLight.INSTANCE.describe());
+            context.runOnClient(client -> VibrancySettings.vanillaLight = VanillaLightMode.UNCHANGED);
+            waitForAmbientLight();
+            still(time + "-bounce");
+            context.runOnClient(client -> VibrancySettings.globalIllumination = GlobalIllumination.OFF);
+        }
+
+        openConfigScreen();
+        picture("config");
+        context.getInput().setCursorPos(context.computeOnClient(client -> client.getWindow().getScreenWidth() / 2.0), 200);
+        context.waitTicks(20);
+        picture("config-tooltip");
+        context.clickScreenButton("gui.done");
+        check("lights are drawn", BlockLightRenderer.INSTANCE.getRendered() > 0, BlockLightRenderer.INSTANCE.getRendered());
+    }
+
+    private void waitForAmbientLight() {
+        for (int i = 0; i < 40 && !context.computeOnClient(client -> AmbientLight.INSTANCE.isSettled()); i++) {
+            context.waitTicks(10);
         }
     }
 
