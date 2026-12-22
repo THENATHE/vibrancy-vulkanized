@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.textures.FilterMode
 import com.mojang.renderpearl.api.textures.GpuTextureView
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.ambient.AmbientLight
+import com.thenathe.vibrancyvulkanized.ambient.AmbientTerrain
 import com.thenathe.vibrancyvulkanized.ambient.EntityIllumination
 import com.thenathe.vibrancyvulkanized.config.VibrancyConfig
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
@@ -37,6 +38,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
+import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntry
@@ -53,6 +55,7 @@ import net.minecraft.core.Registry
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.packs.PackType
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener
 import net.minecraft.world.phys.Vec3
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
@@ -398,5 +401,10 @@ object Vibrancy : ClientModInitializer {
         resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader)
         resources.registerReloadListener(id("entity_materials"), EntityMaterials)
         resources.registerReloadListener(id("surfaces"), SurfaceFiles)
+        resources.registerReloadListener(id("retry_shaders"), ResourceManagerReloadListener {
+            AmbientTerrain.retry()
+            SurfaceShading.retry()
+        })
+        resources.addListenerOrdering(ResourceReloaderKeys.Client.SHADERS, id("retry_shaders"))
     }
 }

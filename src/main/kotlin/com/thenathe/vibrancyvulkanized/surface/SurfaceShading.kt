@@ -93,6 +93,11 @@ object SurfaceShading {
         }
     }
 
+    /** Resource packs can replace the shaders, so what was rejected before may work now. */
+    fun retry() {
+        isBroken = false
+    }
+
     /** For everything that happens outside of render passes. Called after [SkyLight.prepare]. */
     fun prepare() {
         if (isBroken || !(VibrancySettings.fauxPbrEnabled || VibrancySettings.rakingLightEnabled)) {
