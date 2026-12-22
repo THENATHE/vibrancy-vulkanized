@@ -78,7 +78,7 @@ class BlockLightStorage(
         for (light in raytracedLights.values) {
             if (light.reaches(section)) {
                 light.collectDirty = true
-                BlockLightRenderer.shadows.invalidate(light)
+                BlockLightRenderer.invalidate(light)
             }
         }
     }

@@ -17,6 +17,7 @@ import com.thenathe.vibrancyvulkanized.render.QuadIndices
 import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
 import com.thenathe.vibrancyvulkanized.render.TranslucentDepth
 import com.thenathe.vibrancyvulkanized.render.VanillaLight
+import com.thenathe.vibrancyvulkanized.rt.RayTracing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
@@ -365,6 +366,8 @@ object Vibrancy : ClientModInitializer {
             // also called on the server's thread in singleplayer
             Minecraft.getInstance().execute(BlockLightInfoLoader::onTagsLoaded)
         }
+
+        RayTracing.init()
 
         val resources = ResourceLoader.get(PackType.CLIENT_RESOURCES)
         resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader)

@@ -104,6 +104,7 @@ object LightPipelines {
                 onTerrain(translucent)
             }
 
+            withFragmentShader(Vibrancy.id(shadows.fragmentShader))
             withShaderDefine(shadows.shaderDefine)
             withBindGroupLayout(materialTexture)
             withBindGroupLayout(EntityShadowMaps.bindGroupLayout)

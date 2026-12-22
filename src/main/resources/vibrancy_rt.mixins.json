@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.thenathe.vibrancyvulkanized.rt.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "FrontendGpuDeviceAccessor",
+    "LevelExtractorMixin",
+    "VulkanDeviceAccessor",
+    "VulkanFeatureSetsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

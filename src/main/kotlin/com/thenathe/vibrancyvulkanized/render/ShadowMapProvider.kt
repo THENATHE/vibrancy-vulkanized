@@ -15,6 +15,7 @@ import net.minecraft.client.Minecraft
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.storage.RaytracedLight
 import net.typho.vibrancy.util.ShadowMap
+import java.util.Collections
 import java.util.IdentityHashMap
 
 /**
@@ -48,6 +49,8 @@ class ShadowMapProvider : LightShadowProvider {
     private val solidPool = ShadowMap.Pool(CubeShadowProjection.MAP_WIDTH, CubeShadowProjection.FACE_SIZE, false, "Light shadow map")
     private val translucentPool = ShadowMap.Pool(CubeShadowProjection.MAP_WIDTH, CubeShadowProjection.FACE_SIZE, true, "Light tint map")
 
+    private var ignoreBudget = false
+
     var updatedMaps = 0
         private set
 
@@ -70,7 +73,8 @@ class ShadowMapProvider : LightShadowProvider {
         val kept = lights.take(keep)
 
         // the visible ones first, the rest gets what is left so that turning around doesn't show unlit places
-        var budget = VibrancySettings.shadowMapUpdatesPerFrame
+        var budget = if (ignoreBudget) maxOf(visible.size, VibrancySettings.shadowMapUpdatesPerFrame) else VibrancySettings.shadowMapUpdatesPerFrame
+        ignoreBudget = false
         for (light in visible.asSequence() + kept.asSequence()) {
             if (budget <= 0) {
                 break
@@ -235,6 +239,20 @@ class ShadowMapProvider : LightShadowProvider {
         maps[light]?.let {
             it.solidDirty = true
             it.translucentDirty = true
+        }
+    }
+
+    /** Draws the maps of all visible lights in the next update, for when they were lit another way until now. */
+    fun catchUp() {
+        ignoreBudget = true
+    }
+
+    /** Frees the maps of all other lights. */
+    fun retain(lights: Collection<RaytracedLight>) {
+        if (maps.isNotEmpty()) {
+            val kept = Collections.newSetFromMap(IdentityHashMap<RaytracedLight, Boolean>())
+            kept.addAll(lights)
+            maps.keys.filter { it !in kept }.forEach(::release)
         }
     }
 

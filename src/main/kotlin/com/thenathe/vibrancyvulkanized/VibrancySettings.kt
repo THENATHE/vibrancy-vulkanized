@@ -80,7 +80,10 @@ object VibrancySettings {
     @JvmField
     var skyLightOnEntities = true
 
-    /** Only a wish, the device may not be able to. */
+    /**
+     * Only a wish, the device may not be able to. What it needs from the graphics driver is only asked for if this is on
+     * when the game starts.
+     */
     @JvmField
     var hardwareRayTracing = false
     /** Reserved, entity shadows always come from shadow maps so far. */

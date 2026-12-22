@@ -3,6 +3,7 @@
   "config.vibrancy.reset_all": "Reset All",
   "config.vibrancy.unit.blocks": "%s blocks",
   "config.vibrancy.unavailable.needs_vulkan": "Needs the Vulkan graphics backend, which can be chosen in Video Settings.",
+  "config.vibrancy.unavailable.ray_tracing": "Not available on this device: %s.",
   "config.vibrancy.unavailable.later_version": "Not part of this version yet.",
 
   "config.vibrancy.general": "General",
@@ -78,6 +79,8 @@
   "config.vibrancy.rayTracing": "Ray Tracing",
   "config.vibrancy.rayTracing.enabled": "Hardware Ray Tracing",
   "config.vibrancy.rayTracing.enabled.tooltip": "Traces the shadows of block lights with the ray tracing units of the graphics card instead of using shadow maps.",
+  "config.vibrancy.rayTracing.enabled.restart": "The game was started with this off. Restart it after turning this on.",
+  "config.vibrancy.rayTracing.enabled.failed": "It stopped working: %s. Turn it off and on to try again.",
   "config.vibrancy.rayTracing.entityShadowMethod": "Entity Shadow Method",
   "config.vibrancy.rayTracing.entityShadowMethod.shadow_maps": "Shadow Maps",
   "config.vibrancy.rayTracing.entityShadowMethod.ray_traced": "Ray Traced",

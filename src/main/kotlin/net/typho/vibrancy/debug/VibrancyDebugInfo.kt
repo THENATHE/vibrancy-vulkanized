@@ -4,9 +4,9 @@ import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.DrawMode
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.EntityShadowMaps
-import com.thenathe.vibrancyvulkanized.render.ShadowMapProvider
 import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider
 import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
+import com.thenathe.vibrancyvulkanized.rt.RayTracing
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -62,10 +62,9 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Raytraced Lights")
         displayer.addToGroup(group, "- Collected (this frame): ${BlockLightRenderer.collected} (avg. ${average(lights.map { it.numCollects })})")
-        (BlockLightRenderer.shadows as? ShadowMapProvider)?.let {
-            displayer.addToGroup(group, "- Updated (this frame): ${it.updatedMaps} (avg. ${average(lights.map { it.numUpdates })})")
-            displayer.addToGroup(group, "- Entity shadows: ${EntityShadowMaps.count} light(s), ${EntityGeometry.lastEntryCount} model(s)")
-        }
+        displayer.addToGroup(group, "- Updated (this frame): ${BlockLightRenderer.shadowMaps.updatedMaps} (avg. ${average(lights.map { it.numUpdates })})")
+        displayer.addToGroup(group, "- Entity shadows: ${EntityShadowMaps.count} light(s), ${EntityGeometry.lastEntryCount} model(s)")
+        displayer.addToGroup(group, "- Ray tracing: ${RayTracing.describe()}")
         displayer.addToGroup(group, "- Rendered: ${BlockLightRenderer.rendered}/${BlockLightRenderer.total}")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Subtle Lights")
@@ -101,8 +100,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
             val light = Vibrancy.getBlockLightAt(hitResult.blockPos)
 
             if (light != null) {
-                val shadows = BlockLightRenderer.shadows as? ShadowMapProvider
-                val translucent = shadows?.getTranslucentMap(light)
+                val shadows = BlockLightRenderer.shadowMaps
+                val translucent = shadows.getTranslucentMap(light)
                 selectedLight = light
                 graphics.tooltip(
                     Minecraft.getInstance().font,
@@ -111,13 +110,13 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         add(line(Component.literal("- Block: ").append(light.state.block.name)))
                         add(line("- Crosses ${light.sections.size} region(s), ${light.sections.values.sumOf { it.size }} section(s)"))
                         add(line("- Collected ${light.numCollects} times${if (light.collectDirty) " (dirty)" else ""}"))
-                        add(line("- Updated ${light.numUpdates} times${if (shadows?.isDirty(light) == true) " (dirty)" else ""}"))
+                        add(line("- Updated ${light.numUpdates} times${if (shadows.getSolidMap(light) != null && shadows.isDirty(light)) " (dirty)" else ""}"))
 
                         if (light.animatedTextures.isNotEmpty()) {
                             add(line("- ${light.animatedTextures.size} animated texture(s)"))
                         }
 
-                        shadows?.getSolidMap(light)?.let {
+                        shadows.getSolidMap(light)?.let {
                             add(line("Shadow Map:"))
                             add(ShadowMapTooltipComponent(it.depth, 288))
                         }
@@ -137,7 +136,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                 // TODO this buffers input
                 while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
                     light.collectDirty = true
-                    BlockLightRenderer.shadows.invalidate(light)
+                    BlockLightRenderer.invalidate(light)
                 }
             }
         } else if (SkyLight.isRendered) {

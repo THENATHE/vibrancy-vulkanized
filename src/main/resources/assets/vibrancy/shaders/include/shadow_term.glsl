@@ -38,6 +38,9 @@ bool isBehind(sampler2D map, ShadowMapSample location, float radius) {
 #ifdef SHADOW_MAPS
 #include <vibrancy:shadow_map_term.glsl>
 #endif
+#ifdef RAY_QUERY
+#include <vibrancy:ray_query_term.glsl>
+#endif
 
 vec3 blockLightShadow(vec3 lightToFrag, vec3 normal, float radius, int flags) {
     if ((flags & FLAG_ENTITIES) != 0 && isBehind(u_EntityShadowTex, locateInShadowMap(lightToFrag), radius)) {

@@ -51,6 +51,12 @@ public final class VibrancyQa implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         this.context = context;
         String scenario = System.getProperty("vibrancy.qa.scenario", "all");
+
+        // RayTracingQa's
+        if (scenario.startsWith("rt")) {
+            return;
+        }
+
         String[] size = System.getProperty("vibrancy.qa.size", "854x480").split("x");
         String drawMode = System.getProperty("vibrancy.qa.drawMode");
 
@@ -477,7 +483,12 @@ public final class VibrancyQa implements FabricClientGameTest {
     /** Opens every page and changes settings with the keyboard only, the way a player would. */
     private void configScreen() {
         Path file = Path.of("config/vibrancy_vulkanized.json");
-        check("nothing is saved before something is changed", !Files.exists(file), "");
+        
+        // runs can be started with ray tracing chosen
+        if (!VibrancySettings.hardwareRayTracing) {
+            check("nothing is saved before something is changed", !Files.exists(file), "");
+        }
+
         openConfigScreen();
 
         for (SettingCategory category : SettingCategory.values()) {

@@ -51,7 +51,7 @@ sealed class Setting<T : Any>(
     val label: Component
         get() = Component.translatable("$KEY_PREFIX$id")
 
-    val tooltip: Component?
+    open val tooltip: Component?
         get() = "$KEY_PREFIX$id.tooltip".let { if (Language.getInstance().has(it)) Component.translatable(it) else null }
 
     val section: String
@@ -79,8 +79,16 @@ class BooleanSetting(
     property: KMutableProperty0<Boolean>,
     lowEndDefault: Boolean? = null,
     reload: SettingReload = SettingReload.NONE,
-    unavailableReason: () -> Component? = { null }
+    unavailableReason: () -> Component? = { null },
+    /** Added to the tooltip while it returns something. */
+    private val notice: () -> Component? = { null }
 ) : Setting<Boolean>(id, category, property, lowEndDefault, reload, unavailableReason) {
+    override val tooltip: Component?
+        get() {
+            val notice = notice() ?: return super.tooltip
+            return super.tooltip?.copy()?.append("\n\n")?.append(notice) ?: notice
+        }
+
     override fun parse(json: JsonElement) = (json as? JsonPrimitive)?.takeIf { it.isBoolean }?.asBoolean
 
     override fun toJson(value: Boolean) = JsonPrimitive(value)

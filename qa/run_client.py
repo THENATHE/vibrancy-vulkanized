@@ -49,6 +49,8 @@ parser.add_argument("--extra-jar", action="append", default=[])
 parser.add_argument("--pack", action="append", default=[], help="a resource pack to have switched on from the start, topmost last")
 parser.add_argument("--kotlin-jar", help="a Fabric Language Kotlin jar in place of the one built against")
 parser.add_argument("--prop", action="append", default=[])
+parser.add_argument("--jvm-prop", action="append", default=[], help="KEY=VALUE for a system property of the mod, such as vibrancy.rt.simulateMissing=true")
+parser.add_argument("--setting", action="append", default=[], help="ID=JSON to have in the mod's config file from the start, such as rayTracing.enabled=true")
 parser.add_argument("--gpu-display", action="store_true", help="headless gamescope in place of Xvfb, for OpenGL on the GPU")
 parser.add_argument("--env", action="append", default=[], help="KEY=VALUE for the client, such as Mesa overrides")
 parser.add_argument("--game", default="26.4", help="the game version to run, from the launcher's files")
@@ -99,6 +101,10 @@ if args.pack:
         (shutil.copytree if pack.is_dir() else shutil.copy2)(pack, game / "resourcepacks" / pack.name)
     options += f"resourcePacks:{json.dumps(['vanilla'] + ['file/' + Path(pack).name for pack in args.pack])}\n"
 (game / "options.txt").write_text(options)
+if args.setting:
+    (game / "config").mkdir()
+    chosen = {key: json.loads(value) for key, value in (entry.split("=", 1) for entry in args.setting)}
+    (game / "config/vibrancy_vulkanized.json").write_text(json.dumps(chosen, indent=2))
 for stale in ("qa-result.json", "run-summary.json"):
     (game / stale).unlink(missing_ok=True)
 
@@ -129,6 +135,7 @@ command = ["choom", "-n", "500", "--", str(JAVA), "-Xmx2G", "-XX:ActiveProcessor
            "-Dfabric.client.gametest.timeout=12000",
            f"-Dvibrancy.qa.scenario={args.scenario}", f"-Dvibrancy.qa.size={args.size}",
            *[f"-Dvibrancy.qa.{prop}" for prop in args.prop],
+           *[f"-D{prop}" for prop in args.jvm_prop],
            f"-Dorg.lwjgl.librarypath={natives}", f"-Djava.library.path={natives}", "-Dfabric.log.disableAnsi=true",
            "-cp", os.pathsep.join(map(str, dict.fromkeys(classpath))), "net.fabricmc.loader.impl.launch.knot.KnotClient",
            "--gameDir", str(game), "--version", args.game, "--graphicsBackend", args.api, "--accessToken", "0", "--username", args.username,

@@ -1,16 +1,29 @@
 package com.thenathe.vibrancyvulkanized.config
 
 import com.mojang.blaze3d.systems.RenderSystem
+import com.thenathe.vibrancyvulkanized.rt.RayTracing
 import net.minecraft.network.chat.Component
 
-/** Whether the switch for hardware ray tracing can be used. */
+/** What the config screen says about hardware ray tracing. */
 object HardwareRayTracing {
-    /** Shown in the config screen, null if ray tracing works on this device. */
+    /** Why the switch can't be used, null if ray tracing works on this device or will after a restart. */
     fun unavailableReason(): Component? {
         if (RenderSystem.getDevice().deviceInfo.backendName() != "Vulkan") {
             return Component.translatable("config.vibrancy.unavailable.needs_vulkan")
         }
 
-        return Component.translatable("config.vibrancy.unavailable.later_version")
+        val reason = RayTracing.unavailableReason()
+        return if (reason == null || RayTracing.needsRestart) null else Component.translatable("config.vibrancy.unavailable.ray_tracing", reason)
+    }
+
+    /** Why it doesn't work at the moment although it can be turned on. */
+    fun notice(): Component? {
+        val failure = RayTracing.failure
+
+        return when {
+            RayTracing.needsRestart -> Component.translatable("config.vibrancy.rayTracing.enabled.restart")
+            failure != null -> Component.translatable("config.vibrancy.rayTracing.enabled.failed", failure)
+            else -> null
+        }
     }
 }
