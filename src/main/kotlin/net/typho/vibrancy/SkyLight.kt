@@ -1,6 +1,7 @@
 package net.typho.vibrancy
 
 import com.mojang.logging.LogUtils
+import com.mojang.blaze3d.vertex.VertexFormat
 import com.mojang.renderpearl.api.commands.RenderPass
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
@@ -11,7 +12,7 @@ import com.thenathe.vibrancyvulkanized.render.PushConstants
 import com.thenathe.vibrancyvulkanized.render.QuadDraws
 import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider
 import com.thenathe.vibrancyvulkanized.render.SkyShadowProvider
-import com.thenathe.vibrancyvulkanized.render.drawVisibleTerrain
+import com.thenathe.vibrancyvulkanized.render.VisibleTerrain
 import com.thenathe.vibrancyvulkanized.surface.SurfaceShading
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -153,7 +154,7 @@ object SkyLight {
             return
         }
 
-        val pipeline = if (isRendered) LightPipelines.skyLight(shadows, translucent = translucent) else LightPipelines.skySheen(translucent)
+        val pipeline = if (isRendered) LightPipelines.skyLight(shadows, null, translucent) else LightPipelines.skySheen(translucent)
 
         if (!LightPipelines.use(pass, pipeline)) {
             return
@@ -163,7 +164,7 @@ object SkyLight {
 
         val flags = if (isRendered) shadows.bind(pass) else 0
 
-        drawVisibleTerrain(pass, pipeline, translucent) { region ->
+        VisibleTerrain.draw(pass, pipeline, translucent) { region ->
             PushConstants.begin()
                 .mat4(shadows.shadowMatrix)
                 .vec4(
@@ -186,16 +187,40 @@ object SkyLight {
         val camera = Vec3(frame.camera.x, frame.camera.y, frame.camera.z)
         val flags = shadows.bind(pass)
 
-        EntityGeometry.drawBatches(pass, { it.key.isTranslucent == translucent && it.hasLightLevel }, { LightPipelines.skyLight(shadows, it, translucent) }) { batch ->
+        var format: VertexFormat? = null
+        var isUsable = false
+
+        for (batch in EntityGeometry.getBatches()) {
+            if (batch.key.isTranslucent != translucent || !batch.hasLightLevel()) {
+                continue
+            }
+
+            if (batch.key.format !== format) {
+                format = batch.key.format
+                isUsable = EntityGeometry.usePipeline(pass, LightPipelines.skyLight(shadows, format, translucent))
+            }
+
+            if (!isUsable) {
+                continue
+            }
+
             batch.bindTexture(pass)
 
             // most are close enough to get all of the light and can be drawn together
-            if (batch.collect { it.isVisible && entityStrength(it, camera) == 1f }) {
+            for (part in 0 until batch.size()) {
+                val entity = batch.entry(part)
+
+                if (entity.isVisible && entityStrength(entity, camera) == 1f) {
+                    batch.collect(part)
+                }
+            }
+
+            if (!QuadDraws.isEmpty()) {
                 pushEntityConstants(pass, flags, 1f)
                 QuadDraws.draw(pass)
             }
 
-            for (part in 0 until batch.size) {
+            for (part in 0 until batch.size()) {
                 val entity = batch.entry(part)
                 val strength = entityStrength(entity, camera)
 

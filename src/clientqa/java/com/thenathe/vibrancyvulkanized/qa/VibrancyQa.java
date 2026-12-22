@@ -157,7 +157,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         command("setblock 4 -60 8 soul_torch");
         stand(0.5, -57.5, -1.5, 0, 22);
         both("block-light");
-        check("lights rendered", BlockLightRenderer.INSTANCE.getRendered() == 2, BlockLightRenderer.INSTANCE.getRendered());
+        check("lights rendered", BlockLightRenderer.getRendered() == 2, BlockLightRenderer.getRendered());
 
         command("setblock 0 -59 5 stone");
         command("setblock -2 -60 7 air");
@@ -166,8 +166,8 @@ public final class VibrancyQa implements FabricClientGameTest {
 
         command("setblock 4 -60 8 air");
         context.waitTicks(10);
-        check("a removed light is gone", BlockLightRenderer.INSTANCE.getTotal() == 1 && RaytracedLight.Companion.getCount() == 1,
-                BlockLightRenderer.INSTANCE.getTotal() + "/" + RaytracedLight.Companion.getCount());
+        check("a removed light is gone", BlockLightRenderer.getTotal() == 1 && RaytracedLight.Companion.getCount() == 1,
+                BlockLightRenderer.getTotal() + "/" + RaytracedLight.Companion.getCount());
 
         // across the borders of chunks and sections, and below zero
         clear();
@@ -198,13 +198,13 @@ public final class VibrancyQa implements FabricClientGameTest {
         command("summon pig 1.5 -60 7.5 {NoAI:1b,Rotation:[90f,0f]}");
         stand(0.5, -57.5, -1.5, 0, 22);
         both("entities");
-        check("entity shadow maps", EntityShadowMaps.INSTANCE.getCount() == 1, EntityShadowMaps.INSTANCE.getCount());
+        check("entity shadow maps", EntityShadowMaps.getCount() == 1, EntityShadowMaps.getCount());
         command("kill @e[type=!player]");
         command("setblock 3 -60 7 air");
         context.waitTicks(30);
         command("kill @e[type=!player]"); // what they dropped
         context.waitTicks(10);
-        check("entity shadows end with their source", EntityShadowMaps.INSTANCE.getCount() == 0, EntityShadowMaps.INSTANCE.getCount());
+        check("entity shadows end with their source", EntityShadowMaps.getCount() == 0, EntityShadowMaps.getCount());
         picture("entities-gone");
 
         // the player isn't drawn in first person, but still has a shadow
@@ -233,7 +233,7 @@ public final class VibrancyQa implements FabricClientGameTest {
     }
 
     private int lightUpdates() {
-        return context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream().mapToInt(light -> light.numUpdates).sum());
+        return context.computeOnClient(client -> BlockLightRenderer.getVisible().stream().mapToInt(light -> light.numUpdates).sum());
     }
 
     private void subtle() {
@@ -327,7 +327,7 @@ public final class VibrancyQa implements FabricClientGameTest {
             game.getConnection().waitForChunksRender();
             context.waitTicks(20);
             both("travel-" + i);
-            int total = BlockLightRenderer.INSTANCE.getTotal();
+            int total = BlockLightRenderer.getTotal();
             check("only lights of loaded regions exist, " + i, total == RaytracedLight.Companion.getCount(), total + "/" + RaytracedLight.Companion.getCount());
             checks.put("maps and lights, " + i, ShadowMap.Companion.getCount() + " maps, " + total + " lights");
         }
@@ -341,8 +341,8 @@ public final class VibrancyQa implements FabricClientGameTest {
         game.getConnection().waitForChunksRender();
         context.waitTicks(20);
         picture("after-reload");
-        check("no lights left over from before the reload", BlockLightRenderer.INSTANCE.getTotal() == 1 && RaytracedLight.Companion.getCount() == 1,
-                BlockLightRenderer.INSTANCE.getTotal() + "/" + RaytracedLight.Companion.getCount());
+        check("no lights left over from before the reload", BlockLightRenderer.getTotal() == 1 && RaytracedLight.Companion.getCount() == 1,
+                BlockLightRenderer.getTotal() + "/" + RaytracedLight.Companion.getCount());
     }
 
     private void blockLightsAgain() {
@@ -619,7 +619,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         stand(0.5, -57.5, 0.5, 0, 25);
         both("legacy-packs");
         check("ores of an old pack glow", BlockLightType.Subtle.registry.containsKey(Blocks.DIAMOND_ORE.defaultBlockState()), BlockLightType.Subtle.registry.size());
-        check("an old file for a tag replaces the light of candles", BlockLightRenderer.INSTANCE.getTotal() == 1, BlockLightRenderer.INSTANCE.getTotal());
+        check("an old file for a tag replaces the light of candles", BlockLightRenderer.getTotal() == 1, BlockLightRenderer.getTotal());
     }
 
     private static String read(Path file) {
@@ -771,8 +771,8 @@ public final class VibrancyQa implements FabricClientGameTest {
         picture("limit-fading");
         context.waitTicks(30);
         picture("limit-12");
-        check("the limit holds", BlockLightRenderer.INSTANCE.getRendered() <= 12, BlockLightRenderer.INSTANCE.getRendered());
-        List<Float> fades = context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream().map(RaytracedLight::getLimitFade).toList());
+        check("the limit holds", BlockLightRenderer.getRendered() <= 12, BlockLightRenderer.getRendered());
+        List<Float> fades = context.computeOnClient(client -> BlockLightRenderer.getVisible().stream().map(RaytracedLight::getLimitFade).toList());
         check("the last light is nearly gone", fades.getFirst() == 1 && fades.getLast() < 0.6f, fades);
         checks.put("fades", fades.toString());
         context.runOnClient(client -> VibrancySettings.maxRaytracedLights = 400);
@@ -970,7 +970,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         stand(0.5, -57.5, 0.5, 0, 25);
         context.waitTicks(20);
         picture("next-level");
-        check("lights work in the next level", BlockLightRenderer.INSTANCE.getRendered() == 1, BlockLightRenderer.INSTANCE.getRendered());
+        check("lights work in the next level", BlockLightRenderer.getRendered() == 1, BlockLightRenderer.getRendered());
         check("and so does the light volume", !AmbientLight.INSTANCE.describe().equals("off"), AmbientLight.INSTANCE.describe());
     }
 
@@ -1051,11 +1051,11 @@ public final class VibrancyQa implements FabricClientGameTest {
         command("setblock 0 -60 5 torch");
         command("summon cow -1.5 -60 7.5 {NoAI:1b,Rotation:[90f,0f]}");
         stand(0.5, -57.5, -1.5, 0, 22);
-        check("the cow has a shadow", EntityShadowMaps.INSTANCE.getCount() == 1, EntityShadowMaps.INSTANCE.getCount());
+        check("the cow has a shadow", EntityShadowMaps.getCount() == 1, EntityShadowMaps.getCount());
         command("summon pig 1.5 -60 7.5 {NoAI:1b,Rotation:[90f,0f]}");
         context.waitTicks(40);
         check("the pig is only tried once", BrokenRenderer.failures == 1, BrokenRenderer.failures);
-        check("the cow still has a shadow", EntityShadowMaps.INSTANCE.getCount() == 1, EntityShadowMaps.INSTANCE.getCount());
+        check("the cow still has a shadow", EntityShadowMaps.getCount() == 1, EntityShadowMaps.getCount());
         both("offenders");
         context.runOnClient(client -> client.reloadResourcePacks());
         context.waitTicks(100);
@@ -1088,7 +1088,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         for (int most : new int[] {24, 64, 65, 100}) {
             context.runOnClient(client -> VibrancySettings.maxEntityShadowLights = most);
             context.waitTicks(20);
-            int count = EntityShadowMaps.INSTANCE.getCount();
+            int count = EntityShadowMaps.getCount();
             check("entity shadows from %d lights".formatted(most), count == most, count);
             both("crowd-" + most);
         }
@@ -1134,7 +1134,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         context.waitTicks(20);
         picture("config-tooltip");
         context.clickScreenButton("gui.done");
-        check("lights are drawn", BlockLightRenderer.INSTANCE.getRendered() > 0, BlockLightRenderer.INSTANCE.getRendered());
+        check("lights are drawn", BlockLightRenderer.getRendered() > 0, BlockLightRenderer.getRendered());
     }
 
     private void waitForAmbientLight() {

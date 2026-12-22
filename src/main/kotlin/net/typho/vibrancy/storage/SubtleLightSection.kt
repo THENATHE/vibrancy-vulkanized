@@ -113,8 +113,7 @@ open class SubtleLightSection(
     fun update() {
         val level = Minecraft.getInstance().level ?: return
         val registry = BlockLightType.Subtle.registry
-        val grid = SubtleLightAtlas.Grid
-        grid.clear()
+        SubtleLightAtlas.Grid.clear()
 
         SubtleLightStorage.forEachNeighbor(pos) { neighbor ->
             if (!SubtleLightStorage.isEmitter(neighbor)) {
@@ -146,18 +145,18 @@ open class SubtleLightSection(
                 for (z in range(offsetZ)) {
                     for (x in range(offsetX)) {
                         val info = registry[blocks.getBlockState(x, y, z)] ?: continue
-                        grid.add(x + offsetX * 16 + 1, y + offsetY * 16 + 1, z + offsetZ * 16 + 1, info.color, info.flicker)
+                        SubtleLightAtlas.Grid.add(x + offsetX * 16 + 1, y + offsetY * 16 + 1, z + offsetZ * 16 + 1, info.color, info.flicker)
                     }
                 }
             }
         }
 
-        if (grid.isEmpty) {
+        if (SubtleLightAtlas.Grid.isEmpty()) {
             tile?.let { SubtleLightAtlas.free(it) }
             tile = null
         } else {
             val tile = tile ?: SubtleLightAtlas.allocate().also { tile = it }
-            grid.upload(tile)
+            SubtleLightAtlas.Grid.upload(tile)
         }
 
         updateDirty = false

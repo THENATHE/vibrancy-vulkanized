@@ -90,8 +90,8 @@ public class AtlasManagerMixin {
                             if (mainSprite == null) {
                                 LOGGER.error("(Vibrancy) Sprite {} does not exist in atlas {}", sprite.name(), mainAtlasId);
                             } else {
-                                if (type.equals("transmission") && WaterTransmission.INSTANCE.isWater(sprite.name())) {
-                                    WaterTransmission.INSTANCE.soften(((SpriteContentsAccessor) sprite).vibrancy$originalImage());
+                                if (type.equals("transmission") && WaterTransmission.isWater(sprite.name())) {
+                                    WaterTransmission.soften(((SpriteContentsAccessor) sprite).vibrancy$originalImage());
                                 }
 
                                 map.put(sprite.name(), TextureAtlasSpriteAccessor.init(

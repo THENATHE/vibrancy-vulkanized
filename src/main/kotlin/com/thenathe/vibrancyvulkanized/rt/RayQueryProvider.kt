@@ -31,17 +31,19 @@ internal class RayQueryProvider(private val scene: TracedScene, private val maps
     private val lightAddresses = IdentityHashMap<RaytracedLight, Long>()
     private var generation = scene.generation
 
-    override val shaderDefine = "RAY_QUERY"
+    override fun getShaderDefine() = "RAY_QUERY"
 
-    override val fragmentShader = "raytraced_light/render_ray_query"
+    override fun getFragmentShader() = "raytraced_light/render_ray_query"
 
-    override val bindGroupLayout: BindGroupLayout = BindGroupLayout.builder()
+    private val bindGroupLayout: BindGroupLayout = BindGroupLayout.builder()
         .withUniform("u_TransmissionTex", UniformType.COMBINED_IMAGE_SAMPLER)
         .withUniform("u_ShadowTex", UniformType.COMBINED_IMAGE_SAMPLER)
         .withUniform("u_TranslucentDepthTex", UniformType.COMBINED_IMAGE_SAMPLER)
         .build()
 
-    override val hasShadowData = true
+    override fun getBindGroupLayout() = bindGroupLayout
+
+    override fun hasShadowData() = true
 
     override fun unavailableReason() = RayTracing.unavailableReason()
 
