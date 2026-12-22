@@ -70,8 +70,7 @@ object EntityShadowMaps {
             return
         }
 
-        val mostRows = RenderSystem.getDevice().deviceInfo.limits().maxTextureSizeForFormat(GpuFormat.D32_FLOAT) / CubeShadowProjection.FACE_SIZE
-        val limit = minOf(VibrancySettings.maxEntityShadowLights, mostRows)
+        val limit = minOf(VibrancySettings.maxEntityShadowLights, mostRows())
 
         for (light in lights) {
             if (lit.size >= limit || light.distanceSquared > distance * distance) {
@@ -106,6 +105,13 @@ object EntityShadowMaps {
             get() = if (hasTint) FLAG_ENTITIES or FLAG_TINT else FLAG_ENTITIES
     }
 
+    /** What fits into the largest texture of the device. */
+    private fun mostRows() =
+        RenderSystem.getDevice().deviceInfo.limits().maxTextureSizeForFormat(GpuFormat.D32_FLOAT) / CubeShadowProjection.FACE_SIZE
+
+    /** Twice the [current] rows if that is enough for [needed], so that a growing crowd doesn't need a new texture every frame. */
+    fun grownRows(current: Int, needed: Int, most: Int) = maxOf(needed, minOf(maxOf(current * 2, FIRST_ROWS), most))
+
     /** Returns [maps] if it is large enough, or else a new texture in its place. */
     private fun withRows(maps: ShadowMap?, rows: Int, hasColor: Boolean, name: String): ShadowMap {
         val current = maps?.let { it.height / CubeShadowProjection.FACE_SIZE } ?: 0
@@ -115,7 +121,7 @@ object EntityShadowMaps {
         }
 
         maps?.close()
-        return ShadowMap(CubeShadowProjection.MAP_WIDTH, maxOf(rows, current * 2, FIRST_ROWS) * CubeShadowProjection.FACE_SIZE, hasColor, name)
+        return ShadowMap(CubeShadowProjection.MAP_WIDTH, grownRows(current, rows, mostRows()) * CubeShadowProjection.FACE_SIZE, hasColor, name)
     }
 
     private fun draw(maps: ShadowMap, frame: LightFrame) {
