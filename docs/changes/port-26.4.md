@@ -220,7 +220,7 @@ The state in v6 is the comparison, unless noted. "Quality" is the effect on the 
 | Subtle light uses one atlas page for up to 162 sections | No texture change per section | None |
 | A changed section only notifies neighbouring regions | v6 went through every light of every region | None |
 
-Not done: smaller overlay atlases, lower map resolution for distant lights, 16 bit depth, skipping entity maps whose entities did not move.
+Not done: smaller overlay atlases, lower map resolution for distant lights, 16 bit depth, skipping entity maps whose entities did not move. The later performance pass is in [performance-sweep.md](performance-sweep.md).
 
 ### Measured
 

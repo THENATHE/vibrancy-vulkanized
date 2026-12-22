@@ -13,6 +13,7 @@ Details live in one file per area under `docs/changes/`. This page lists the are
 | Light on water, glass and entities, highlights, flicker, the light limit and smooth vanilla light | [`changes/render-features.md`](changes/render-features.md) | Written |
 | Hardware ray traced shadows of block lights | [`changes/hardware-ray-tracing.md`](changes/hardware-ray-tracing.md), design in [`RT-DESIGN.md`](RT-DESIGN.md) | Written |
 | Faux PBR and raking light on terrain | [`changes/surface-shading.md`](changes/surface-shading.md) | Written |
+| Less work per frame for entities, lights and terrain | [`changes/performance-sweep.md`](changes/performance-sweep.md) | Written |
 | Documentation | This folder, plus `README.md` and `CREDITS.md` in the repository root | First version written |
 
 Add a row here when a new area starts.

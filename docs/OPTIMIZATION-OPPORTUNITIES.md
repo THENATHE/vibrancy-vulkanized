@@ -6,6 +6,34 @@ Places where v6 does more work than it needs to, and what could be done instead 
 
 Line numbers refer to v6 at `b71936c5`. Kotlin files are under `src/main/kotlin/net/typho/vibrancy/`. "Fault *n*" refers to [ADOPTION-PLAN.md](ADOPTION-PLAN.md).
 
+## State in this fork
+
+Everything below this section describes upstream v6 and stays as it was written. This table is kept up to date. The details are in [changes/port-26.4.md](changes/port-26.4.md) and [changes/performance-sweep.md](changes/performance-sweep.md).
+
+| # | State | Notes |
+|---|---|---|
+| 1 | Done in the port | Limit of 400, sorted by distance. Lights past the limit do not fade |
+| 2 | Done in the port, extended in the sweep | Entities are collected once per frame. Batches now keep them apart by light |
+| 3 | Done in the port | |
+| 4 | Partly | No colour on solid maps, and maps are pooled. Every light still has the same resolution and 32 bit depth |
+| 5 | Done in the port | |
+| 6 | Not done | See "Remaining" |
+| 7 | Done in the port, simplified in the sweep | The entity's id is a field of its render state |
+| 8, 9, 10 | Done in the port | |
+| 11 | Done in the sweep | Pipelines are found by format and options, without building strings |
+| 12, 13 | Done in the port | |
+| 14 | Not done | |
+| 15 | Done in the port | Regions hold no sky light data. The sky maps are made when sky light is first drawn |
+| 16 | Not done | A light's map is drawn again as a whole |
+
+### Remaining
+
+- **6, entity maps only on change.** A render state changes every frame even for an animal that stands still, for example in its age, and its fields differ per entity type and per mod. No signature made from them is safe. The finished vertices could be compared, but they are relative to the camera, and a texture can change without them. That comparison costs about as much as drawing does since the sweep.
+- **Unchanged entity models are built again**, for the same reason. This is the largest part of what entities still cost, and it is the game's own model code.
+- **Many lights with terrain shadows.** Each light has its own map, so each needs its own descriptor set, and that is most of the processor time with 81 lights. Entity shadows of all lights now share a texture. Doing the same for terrain would remove it, but maps would need places in an atlas that are given out and taken back.
+- **Smaller maps for distant lights** and 16 bit depth, from item 4.
+- **14 and 16**, as described below.
+
 ## Where the time goes
 
 For every raytraced light in every loaded region, each frame, v6:

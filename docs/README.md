@@ -9,12 +9,13 @@ Start with the row that matches what you need.
 | [SYNCING-WITH-UPSTREAM.md](SYNCING-WITH-UPSTREAM.md) | Repository layout, and how to bring in newer upstream work. |
 | [UPSTREAM-COMPARISON.md](UPSTREAM-COMPARISON.md) | How v6 and 4.3.8 differ, subsystem by subsystem. |
 | [ADOPTION-PLAN.md](ADOPTION-PLAN.md) | Faults found in v6, features to bring from 4.3.8, and the decisions made about them. |
-| [OPTIMIZATION-OPPORTUNITIES.md](OPTIMIZATION-OPPORTUNITIES.md) | Where v6 does unnecessary work and what to do instead. |
+| [OPTIMIZATION-OPPORTUNITIES.md](OPTIMIZATION-OPPORTUNITIES.md) | Where v6 does unnecessary work and what to do instead, with the state of each item in this fork. |
 | `changes/` | One detailed record per area of work, listed in CHANGES-FROM-UPSTREAM. |
 | [RT-DESIGN.md](RT-DESIGN.md) | How hardware ray tracing works, what it costs, and what to expect on other graphics cards. The changes made for it are in [changes/hardware-ray-tracing.md](changes/hardware-ray-tracing.md). |
+| [changes/performance-sweep.md](changes/performance-sweep.md) | What the performance pass before the first release changed, with timings before and after. |
 | [changes/surface-shading.md](changes/surface-shading.md) | How Faux PBR and raking light work, and how resource packs can correct a block's surface. |
 
-The comparison, the plan and the optimization list describe upstream v6 at commit `b71936c5`. They are a record of the starting point and are not updated as the fork changes. Work done from them is recorded in `changes/`.
+The comparison, the plan and the optimization list describe upstream v6 at commit `b71936c5`. They are a record of the starting point and are not updated as the fork changes, except for the table at the top of the optimization list. Work done from them is recorded in `changes/`.
 
 ## Terms used throughout
 
