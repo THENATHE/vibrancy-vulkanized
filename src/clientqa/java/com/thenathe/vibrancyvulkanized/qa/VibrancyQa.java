@@ -581,10 +581,10 @@ public final class VibrancyQa implements FabricClientGameTest {
         picture("config-smooth");
         context.clickScreenButton("gui.done");
         context.waitTicks(5);
-        check("the screen turns on smooth vanilla light", VibrancySettings.vanillaLight == VanillaLightMode.SMOOTH && AmbientLight.INSTANCE.isSmooth(), read(file));
+        check("the screen turns on smooth vanilla light", VibrancySettings.vanillaLight == VanillaLightMode.SMOOTH && AmbientLight.isSmooth(), read(file));
         VibrancySettings.vanillaLight = VanillaLightMode.UNCHANGED;
         context.waitTicks(5);
-        check("and it can be turned off again", !AmbientLight.INSTANCE.isSmooth(), "");
+        check("and it can be turned off again", !AmbientLight.isSmooth(), "");
 
         if (FabricLoader.getInstance().isModLoaded("modmenu")) {
             context.setScreen(() -> ModMenu.getConfigScreen("vibrancy_vulkanized", null));
@@ -866,12 +866,12 @@ public final class VibrancyQa implements FabricClientGameTest {
             compareWhileOff(vanilla, time, "global-illumination", () -> VibrancySettings.globalIllumination = GlobalIllumination.ON, () -> VibrancySettings.globalIllumination = GlobalIllumination.OFF);
             compareWhileOff(vanilla, time, "faux-pbr", () -> VibrancySettings.fauxPbrEnabled = true, () -> VibrancySettings.fauxPbrEnabled = false);
             compareWhileOff(vanilla, time, "raking-light", () -> VibrancySettings.rakingLightEnabled = true, () -> VibrancySettings.rakingLightEnabled = false);
-            check("smooth light waits for the mod, " + time, !AmbientLight.INSTANCE.isSmooth(), "");
+            check("smooth light waits for the mod, " + time, !AmbientLight.isSmooth(), "");
 
             context.runOnClient(client -> VibrancySettings.enabled = true);
             byte[] on = still("on-" + time);
             check("the mod shows when it is on, " + time, !Arrays.equals(vanilla, on), "");
-            check("smooth light comes with the mod, " + time, AmbientLight.INSTANCE.isSmooth(), "");
+            check("smooth light comes with the mod, " + time, AmbientLight.isSmooth(), "");
             context.runOnClient(client -> VibrancySettings.enabled = false);
             check("switching the mod off brings the game's look back, " + time, Arrays.equals(vanilla, still("off-again-" + time)), "pictures differ");
             context.runOnClient(client -> VibrancySettings.vanillaLight = VanillaLightMode.UNCHANGED);
@@ -949,7 +949,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         var level = new WeakReference<>(context.computeOnClient(client -> client.level));
         game.close();
         context.waitTicks(20);
-        check("the light volume ends with the level", AmbientLight.INSTANCE.describe().equals("off"), AmbientLight.INSTANCE.describe());
+        check("the light volume ends with the level", AmbientLight.describe().equals("off"), AmbientLight.describe());
         // the empty one and the one for missing materials
         check("shadow maps end with the level", ShadowMap.Companion.getCount() <= 2, ShadowMap.Companion.getCount());
         check("no subtle lights are left", SubtleLightStorage.sections.isEmpty(), SubtleLightStorage.sections.size());
@@ -971,7 +971,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         context.waitTicks(20);
         picture("next-level");
         check("lights work in the next level", BlockLightRenderer.INSTANCE.getRendered() == 1, BlockLightRenderer.INSTANCE.getRendered());
-        check("and so does the light volume", !AmbientLight.INSTANCE.describe().equals("off"), AmbientLight.INSTANCE.describe());
+        check("and so does the light volume", !AmbientLight.describe().equals("off"), AmbientLight.describe());
     }
 
     private void rebuildWith(Map<BlockState, BlockLightType.Raytraced.Info> raytraced, Map<BlockState, BlockLightType.Subtle.Info> subtle) {
@@ -1121,7 +1121,7 @@ public final class VibrancyQa implements FabricClientGameTest {
             context.runOnClient(client -> VibrancySettings.globalIllumination = GlobalIllumination.ON);
             waitForAmbientLight();
             still(time + "-both");
-            checks.put("light volume, " + time, AmbientLight.INSTANCE.describe());
+            checks.put("light volume, " + time, AmbientLight.describe());
             context.runOnClient(client -> VibrancySettings.vanillaLight = VanillaLightMode.UNCHANGED);
             waitForAmbientLight();
             still(time + "-bounce");
@@ -1138,7 +1138,7 @@ public final class VibrancyQa implements FabricClientGameTest {
     }
 
     private void waitForAmbientLight() {
-        for (int i = 0; i < 40 && !context.computeOnClient(client -> AmbientLight.INSTANCE.isSettled()); i++) {
+        for (int i = 0; i < 40 && !context.computeOnClient(client -> AmbientLight.isSettled()); i++) {
             context.waitTicks(10);
         }
     }

@@ -240,7 +240,7 @@ public final class ReadmeQa implements FabricClientGameTest {
 
     private boolean isSettled() {
         return context.computeOnClient(client -> !VibrancySettings.enabled || VibrancySettings.globalIllumination == GlobalIllumination.OFF
-                || AmbientLight.INSTANCE.isSettled() && RayTracing.isSettled());
+                || AmbientLight.isSettled() && RayTracing.isSettled());
     }
 
     private byte[] still(String name) {

@@ -569,7 +569,7 @@ public final class AmbientQa implements FabricClientGameTest {
             context.waitTicks(3);
             settle();
             checks.put("settled after, " + i, "%.0f ms".formatted((System.nanoTime() - before) / 1e6));
-            checks.put("state, " + i, context.computeOnClient(client -> AmbientLight.INSTANCE.describe()));
+            checks.put("state, " + i, context.computeOnClient(client -> AmbientLight.describe()));
             still("terrain-" + i + "-both");
         }
     }
@@ -749,7 +749,7 @@ public final class AmbientQa implements FabricClientGameTest {
         long before = System.nanoTime();
         settle();
         checks.put("settled after, " + name, "%.0f ms".formatted((System.nanoTime() - before) / 1e6));
-        checks.put("state, " + name, context.computeOnClient(client -> AmbientLight.INSTANCE.describe()));
+        checks.put("state, " + name, context.computeOnClient(client -> AmbientLight.describe()));
         long[] start = context.computeOnClient(client -> new long[] {System.nanoTime(), frames});
         context.waitTicks(80);
         long[] end = context.computeOnClient(client -> new long[] {System.nanoTime(), frames});
@@ -800,7 +800,7 @@ public final class AmbientQa implements FabricClientGameTest {
 
     private boolean isSettled() {
         boolean isUsed = VibrancySettings.vanillaLight == VanillaLightMode.SMOOTH || isBouncing();
-        return !isUsed || context.computeOnClient(client -> AmbientLight.INSTANCE.isSettled() && (!isTracing() || RayTracing.isSettled()));
+        return !isUsed || context.computeOnClient(client -> AmbientLight.isSettled() && (!isTracing() || RayTracing.isSettled()));
     }
 
     /** Older jars have neither. */
@@ -826,7 +826,7 @@ public final class AmbientQa implements FabricClientGameTest {
     }
 
     private String describe() {
-        return context.computeOnClient(client -> AmbientLight.INSTANCE.describe() + ", " + RayTracing.describe());
+        return context.computeOnClient(client -> AmbientLight.describe() + ", " + RayTracing.describe());
     }
 
     private byte[] still(String name) {
