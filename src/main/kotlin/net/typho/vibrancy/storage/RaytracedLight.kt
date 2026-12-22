@@ -47,7 +47,11 @@ open class RaytracedLight(
     val info: BlockLightType.Raytraced.Info
 ) : AutoCloseable {
     companion object {
-        const val MAX_LIGHT_RADIUS = 16 // TODO
+        /**
+         * The farthest a light can be set to reach, in blocks. That is the width of a section, so a light only ever touches its
+         * own section and those next to it, and nothing further away is searched for geometry, entities or changed blocks.
+         */
+        const val MAX_LIGHT_RADIUS = 16
 
         var count = 0
             private set
@@ -326,7 +330,18 @@ open class RaytracedLight(
         val flags = BlockLightRenderer.bindShadows(pass, this, shadows)
         val color = color(frame, share)
 
-        EntityGeometry.drawBatches(pass, { it.key.isTranslucent == translucent }, { LightPipelines.blockLight(shadows, it, translucent) }) { batch ->
+        EntityGeometry.drawBatches(
+            pass,
+            { it.key.isTranslucent == translucent },
+            { LightPipelines.blockLight(shadows, it, translucent) },
+            onRejected = {
+                if (shadows !== BlockLightRenderer.shadowMaps) {
+                    // frees what the shader reads, so the rest has to come from the shadow map, which is drawn with next
+                    BlockLightRenderer.giveUpRays()
+                    return
+                }
+            }
+        ) { batch ->
             if (batch.collect { isLit(it, translucent) }) {
                 PushConstants.begin()
                     .vec4(0f, 0f, 0f, info.radius)

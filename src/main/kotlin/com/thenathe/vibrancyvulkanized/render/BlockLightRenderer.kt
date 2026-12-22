@@ -216,7 +216,7 @@ object BlockLightRenderer {
 
         if (!LightPipelines.use(pass, pipeline)) {
             if (shadows !== shadowMaps && !SurfaceShading.isUsedBy(pipeline)) {
-                RayTracing.fail(IllegalStateException("the graphics driver rejected the ray tracing shader"))
+                giveUpRays()
             }
 
             return
@@ -244,6 +244,9 @@ object BlockLightRenderer {
         pass.disableScissor()
         boundGeometry = null
     }
+
+    /** For when the driver rejected one of the shaders with rays. Everything has shadow maps from then on. */
+    fun giveUpRays() = RayTracing.fail(IllegalStateException("the graphics driver rejected the ray tracing shader"))
 
     /** Only for [RaytracedLight.render]. */
     fun bindGeometry(pass: RenderPass, buffer: GpuBuffer) {

@@ -63,6 +63,7 @@ object LightPipelines {
 
     // the game and Sodium have one object for each format, and comparing two means going through all of their elements
     private val pipelines = IdentityHashMap<VertexFormat, HashMap<Variant, RenderPipeline>>()
+    /** Rejected by the driver. The game only remembers those that worked and would compile these again for every draw. */
     private val failed = HashSet<RenderPipeline>()
 
     private val terrainFormat: VertexFormat
@@ -247,6 +248,10 @@ object LightPipelines {
 
     /** Returns false if the driver rejected the pipeline, in which case whatever needed it is left out. */
     fun use(pass: RenderPass, pipeline: RenderPipeline): Boolean {
+        if (pipeline in failed) {
+            return false
+        }
+
         val compiled = RenderSystem.getCompiledPipelineNullable(pipeline, pass.activeSubpass())
 
         if (compiled == null) {
@@ -254,14 +259,17 @@ object LightPipelines {
                 SurfaceShading.giveUp()
             }
 
-            if (failed.add(pipeline)) {
-                LOGGER.error("(Vibrancy) Pipeline {} could not be compiled on {}, the lights that need it are disabled", pipeline.location, RenderSystem.getDevice().deviceInfo.name())
-            }
-
+            failed.add(pipeline)
+            LOGGER.error("(Vibrancy) Pipeline {} could not be compiled on {}, the lights that need it are disabled", pipeline.location, RenderSystem.getDevice().deviceInfo.name())
             return false
         }
 
         pass.setPipeline(compiled)
         return true
+    }
+
+    /** Resource packs can replace the shaders, so what was rejected before may work now. */
+    fun retry() {
+        failed.clear()
     }
 }

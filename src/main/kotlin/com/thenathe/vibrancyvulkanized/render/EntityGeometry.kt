@@ -371,9 +371,16 @@ object EntityGeometry {
 
     /**
      * Calls [draw] for all [batches] that are [wanted][isWanted], with a [pipeline] for their vertex format and their vertices
-     * bound. That only happens again when the format changes. Those whose pipeline doesn't work on this device are left out.
+     * bound. That only happens again when the format changes. Those whose pipeline doesn't work on this device are left out,
+     * after a call to [onRejected].
      */
-    inline fun drawBatches(pass: RenderPass, isWanted: (EntityBatch) -> Boolean, pipeline: (VertexFormat) -> RenderPipeline, draw: (EntityBatch) -> Unit) {
+    inline fun drawBatches(
+        pass: RenderPass,
+        isWanted: (EntityBatch) -> Boolean,
+        pipeline: (VertexFormat) -> RenderPipeline,
+        onRejected: () -> Unit = {},
+        draw: (EntityBatch) -> Unit
+    ) {
         var format: VertexFormat? = null
         var isUsable = false
 
@@ -388,6 +395,8 @@ object EntityGeometry {
 
                 if (isUsable) {
                     bindVertices(pass)
+                } else {
+                    onRejected()
                 }
             }
 

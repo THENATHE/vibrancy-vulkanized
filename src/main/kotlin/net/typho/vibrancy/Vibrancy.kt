@@ -17,6 +17,7 @@ import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.EntityMaterials
 import com.thenathe.vibrancyvulkanized.render.EntityShadowMaps
 import com.thenathe.vibrancyvulkanized.render.LightFrame
+import com.thenathe.vibrancyvulkanized.render.LightPipelines
 import com.thenathe.vibrancyvulkanized.render.QuadIndices
 import com.thenathe.vibrancyvulkanized.render.SpriteScaling
 import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
@@ -418,6 +419,7 @@ object Vibrancy : ClientModInitializer {
         resources.registerReloadListener(id("entity_materials"), EntityMaterials)
         resources.registerReloadListener(id("surfaces"), SurfaceFiles)
         resources.registerReloadListener(id("retry_shaders"), ResourceManagerReloadListener {
+            LightPipelines.retry()
             AmbientTerrain.retry()
             SurfaceShading.retry()
         })
