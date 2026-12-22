@@ -429,7 +429,7 @@ object Vibrancy : ClientModInitializer {
         resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader)
         resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader)
         resources.registerReloadListener(id("entity_materials"), EntityMaterials)
-        resources.registerReloadListener(id("surfaces"), SurfaceFiles)
+        resources.registerReloadListener(id("surfaces"), SurfaceFiles())
         resources.registerReloadListener(id("retry_shaders"), ResourceManagerReloadListener {
             LightPipelines.retry()
             EntityGeometry.retry()
