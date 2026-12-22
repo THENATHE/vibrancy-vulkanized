@@ -124,7 +124,7 @@ internal class TracedScene(private val device: VulkanDevice, val hasSurfaces: Bo
         get() = terrain?.isSettled == true && surfaces?.isSettled != false
 
     fun describe() = "${terrain?.describe() ?: "no terrain"} total=${memory.liveBytes() / 1024} KB" +
-        (surfaces?.let { " ${it.describe()} textures=${(tracer?.bytes ?: 0L) / 1024} KB pace=${"%.1f".format(tracer?.pace?.nanosecondsPerRay ?: 0f)} ns" } ?: "")
+        (surfaces?.let { " ${it.describe()} textures=${(tracer?.bytes ?: 0L) / 1024} KB pace=${"%.1f".format(tracer?.pace?.nanosecondsPerRay() ?: 0f)} ns" } ?: "")
 
     /** The structure still has the old sections in it until it is built again, and nothing may trace against that. */
     private fun closeTerrain() {

@@ -126,10 +126,10 @@ internal class TracedTerrain(
 
         val traced = IdentityHashMap<RaytracedLight, TracedLight>()
         nearest.forEach {
-            traced[it] = tracedLights[it] ?: TracedLight(SectionSelection.reached(it.x, it.y, it.z, it.info.radius.toDouble(), sectionsY))
+            traced[it] = tracedLights[it] ?: TracedLight(SectionSelection.reached(it.x, it.y, it.z, it.info.radius.toDouble(), sectionsY.first, sectionsY.last))
         }
 
-        val around = center?.let { SectionSelection.around(it, TracedSurfaces.RADIUS + 1, TracedSurfaces.RADIUS_Y + 1, sectionsY) } ?: LongArray(0)
+        val around = center?.let { SectionSelection.around(it, TracedSurfaces.RADIUS + 1, TracedSurfaces.RADIUS_Y + 1, sectionsY.first, sectionsY.last) } ?: LongArray(0)
         val selection = SectionSelection.choose(nearest.map { traced.getValue(it).sections }, MAX_SECTIONS, around)
         this.center = center
         sectionLimit = MAX_SECTIONS + around.size
