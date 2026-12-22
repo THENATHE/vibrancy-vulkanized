@@ -29,7 +29,7 @@
 
   "config.vibrancy.globalIllumination": "Global Illumination",
   "config.vibrancy.globalIllumination.mode": "Global Illumination",
-  "config.vibrancy.globalIllumination.mode.tooltip": "Light from the mod's lights and from the sun bounces off blocks. It takes on their colour and reaches around corners and into shadows. Ray Traced gives finer shading near you, in corners, under ledges and beside lamps, and lights entities in colour. It needs a graphics card with ray tracing and about 100 MB more graphics memory.",
+  "config.vibrancy.globalIllumination.mode.tooltip": "Light from lamps and the sun bounces off blocks, takes on their colour and reaches around corners. Ray Traced adds finer shading near you and coloured light on entities. It needs a graphics card with ray tracing and about 100 MB more graphics memory.",
   "config.vibrancy.globalIllumination.mode.off": "Off",
   "config.vibrancy.globalIllumination.mode.on": "On",
   "config.vibrancy.globalIllumination.mode.ray_traced": "Ray Traced",

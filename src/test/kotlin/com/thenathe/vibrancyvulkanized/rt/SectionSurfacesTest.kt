@@ -51,6 +51,15 @@ class SectionSurfacesTest {
     }
 
     @Test
+    fun `plants are kept apart from what light can fall on`() {
+        val blade = floatArrayOf(0.1f, 1f, 0.1f, 0.1f, 0f, 0.1f, 0.9f, 0f, 0.9f, 0.9f, 1f, 0.9f)
+
+        assertFalse(SectionSurfaces.canBeSurface(blade))
+        assertFalse(SectionSurfaces.canBeSurface(level(0f, 0.5f, 0f, size = 0.2f)))
+        assertTrue(SectionSurfaces.canBeSurface(level(0f, 0.5f, 0f)))
+    }
+
+    @Test
     fun `the largest quad stands for all on the same side`() {
         val block = Triple(0, 0, 0)
         val large = level(0f, 1f, 0f)

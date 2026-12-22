@@ -75,7 +75,7 @@ For every surface, the solver works out how much light it gets from the mod's li
 | How far light gets | 13 blocks | 16 blocks, so more of it reaches the back of a room |
 | Entities | Brighter, without colour | Lit from six sides in the colour of what is around them, up to 32 blocks away |
 
-The difference is largest indoors with a small opening, on pale walls near coloured ones, and on entities. **In a cave of a single kind of stone it is hard to see**, and there "On" is the better deal.
+The difference is largest indoors with a small opening, on pale walls near coloured ones, and on entities. **In a cave of a single kind of stone and in open country by day it is hard to see**, and there "On" is the better deal.
 
 ### How it works
 
@@ -104,7 +104,26 @@ The time the graphics card takes per ray is measured, and sets how many are sent
 
 ### Cost
 
-COST
+Measured on a Radeon RX 9070 XT with Vulkan at 1920x1080, with no other test client running. Time of the graphics card for the main pass and all that is prepared before it, average of 3 rounds in the built scenes (`ambient-traced-bench`, up to 260 frames a second) and one in generated land (`ambient-traced-terrain`, 60 frames a second, render distance 8).
+
+| Scene | Off | On | Ray Traced |
+|---|---|---|---|
+| Cave, standing | 0.13 ms | 0.14 ms | 0.17 ms |
+| Sunlit room, standing | 0.06 ms | 0.07 ms | 0.11 ms |
+| Field of torches, standing | 0.62 ms | 0.64 ms | 0.66 ms |
+| A lamp that changes 5 times a second | 0.08 ms | 0.10 ms | 0.29 ms |
+| Meadow, standing, time stopped | 0.22 ms | 0.26 ms | 0.30 ms |
+| Meadow, 30 seconds of daylight | 0.28 ms | 0.29 ms | 0.66 ms |
+| Hollow underground in generated land, standing | 0.43 ms | 0.45 ms | 0.52 ms |
+| Flying over generated land | 0.21 ms | 0.22 ms | 0.60 ms |
+
+Compare within a row only. The card's clock differs between runs, and with it all three numbers. An earlier run of the daylight row gave 0.31, 0.31 and 0.89 ms.
+
+- With a lamp changing 5 times a second the slowest 1 % of frames took 5.7 to 6.8 ms, against 4.7 to 5.3 ms with Off or On. While flying over generated land they took 24 ms against 18 ms, mostly for getting new sections ready on the processor.
+- A change shows after 7 ticks in the test scene, and after 2 with "On". Until then the old light stays. In generated land everything in range is final after 7 to 11 seconds, and "On" after 2.5 to 3.
+- Graphics memory: 70 MB of textures at all times, and 3 MB in the test scenes to 29 MB in generated land for structures and tables. The structures are shared with ray traced shadows. The 16 MB of "On" come on top.
+- Sections around the camera are meshed once more on a background thread, about 1 ms each.
+- "Off" and "On" do none of this. With both ray tracing settings off, the Vulkan device is made as the game does it.
 
 ### Starting and falling back
 
@@ -191,4 +210,6 @@ At 1920x1080 all differences are smaller than those between two rounds of the sa
 - Ray Traced was only run on one card, a Radeon RX 9070 XT with RADV.
 - With Ray Traced, light from the sun moves on in small steps as the sun does. Half of the first new result is mixed with the old one to soften them.
 - Areas with more than 167,281 faces in range leave the furthest sections to the volume.
+- While lava flows or redstone keeps changing blocks nearby, changes wait for the first result of the ones before. The light there stays at that first result, which can show faint streaks, until it is quiet.
+- With Ray Traced, light near a change follows later than with On, see above.
 - A place that was left and visited again can differ by up to 3 of 255 from before, because its neighbours arrive in another order. Nothing changes while it is in view.
