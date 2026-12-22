@@ -2,6 +2,7 @@ package com.thenathe.vibrancyvulkanized.config
 
 import com.google.gson.JsonPrimitive
 import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.ambient.TerrainShader
 import com.thenathe.vibrancyvulkanized.ambient.TracedIllumination
 import com.thenathe.vibrancyvulkanized.config.SettingCategory.BLOCK_LIGHTS
 import com.thenathe.vibrancyvulkanized.config.SettingCategory.ENTITY_SHADOWS
@@ -20,7 +21,7 @@ object VibrancyOptions {
         BooleanSetting("general.translucentLight", GENERAL, VibrancySettings::translucentLightEnabled),
         FactorSetting("general.flickerStrength", GENERAL, VibrancySettings::flickerStrength, 0f..2f),
 
-        ChoiceSetting.ofEnum("appearance.vanillaLight", GENERAL, VibrancySettings::vanillaLight),
+        ChoiceSetting.ofEnum("appearance.vanillaLight", GENERAL, VibrancySettings::vanillaLight, unavailableReason = TerrainShader::unavailableReason),
         BooleanSetting("appearance.removeFaceShading", GENERAL, VibrancySettings::removeFaceShading),
         BooleanSetting("appearance.hideEndFlash", GENERAL, VibrancySettings::hideEndFlash),
 
@@ -29,9 +30,16 @@ object VibrancyOptions {
             GENERAL,
             VibrancySettings::globalIllumination,
             notice = TracedIllumination::notice,
-            isUnavailable = TracedIllumination::isUnavailable
+            isUnavailable = TracedIllumination::isUnavailable,
+            unavailableReason = TerrainShader::unavailableReason
         ),
-        FactorSetting("globalIllumination.strength", GENERAL, VibrancySettings::globalIlluminationStrength, 0.25f..2f),
+        FactorSetting(
+            "globalIllumination.strength",
+            GENERAL,
+            VibrancySettings::globalIlluminationStrength,
+            0.25f..2f,
+            unavailableReason = TerrainShader::unavailableReason
+        ),
 
         BooleanSetting("fauxPbr.enabled", GENERAL, VibrancySettings::fauxPbrEnabled),
         FactorSetting("fauxPbr.strength", GENERAL, VibrancySettings::fauxPbrStrength, 0.25f..2f),

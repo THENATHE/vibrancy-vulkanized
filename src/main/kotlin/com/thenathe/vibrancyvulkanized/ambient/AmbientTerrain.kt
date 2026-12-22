@@ -20,11 +20,11 @@ import net.typho.vibrancy.Vibrancy
  * and everything else Sodium does. With both effects off Sodium's pipelines are used as they are.
  *
  * If Sodium's shaders have changed so much that the lines have no place, or a driver rejects the result, the effects are off.
+ * So they are while another mod has terrain drawn with a shader of its own, whose look would be lost.
  */
 object AmbientTerrain {
     private val LOGGER = LogUtils.getLogger()
 
-    private val sodiumShader = Identifier.fromNamespaceAndPath("sodium", "blocks/block_layer_opaque")
     private val shader = Vibrancy.id("ambient/sodium_terrain")
     /** The same with what it takes to look up ray traced light, which only some devices can compile. */
     private val tracedShader = Vibrancy.id("ambient/sodium_terrain_traced")
@@ -46,10 +46,15 @@ object AmbientTerrain {
     var isBroken = false
         private set
 
+    val isUnavailable: Boolean
+        get() = isBroken || TerrainShader.owner != null
+
     /** The pipeline to draw with in place of Sodium's [pipeline], or null to leave it. */
     @JvmStatic
     fun replace(pipeline: RenderPipeline, subpass: RenderPassLayout.Subpass): CompiledRenderPipeline? {
-        if (isBroken || (!AmbientLight.isSmooth && !AmbientLight.hasBounce)) {
+        TerrainShader.follow(pipeline.shaders.values)
+
+        if (isUnavailable || (!AmbientLight.isSmooth && !AmbientLight.hasBounce)) {
             return null
         }
 
@@ -134,7 +139,7 @@ object AmbientTerrain {
             return null
         }
 
-        val source = find(sodiumShader, type)
+        val source = find(TerrainShader.SODIUM, type)
         val patched = source?.let { if (type == ShaderType.VERTEX) SodiumShaderPatch.vertex(it) else SodiumShaderPatch.fragment(it) }
 
         if (patched != null && id == tracedShader) {

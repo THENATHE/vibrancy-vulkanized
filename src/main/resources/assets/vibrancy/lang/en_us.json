@@ -7,6 +7,7 @@
   "config.vibrancy.unavailable.kept": "Your choice is kept: %s.",
   "config.vibrancy.unavailable.needs_vulkan": "Needs the Vulkan graphics backend, which can be chosen in Video Settings.",
   "config.vibrancy.unavailable.ray_tracing": "Not available on this device: %s.",
+  "config.vibrancy.unavailable.terrain_shader": "Not available with %s for now. It draws terrain with a shader of its own, which would be lost.",
   "config.vibrancy.unavailable.later_version": "Not part of this version yet.",
 
   "config.vibrancy.general": "General",

@@ -3,6 +3,7 @@ package com.thenathe.vibrancyvulkanized.rt
 import com.mojang.logging.LogUtils
 import com.thenathe.vibrancyvulkanized.GlobalIllumination
 import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.ambient.AmbientTerrain
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.LightShadowProvider
 import com.thenathe.vibrancyvulkanized.render.ShadowMapProvider
@@ -62,7 +63,7 @@ object RayTracing {
     /** Follows the settings. Null when shadow maps should be used. [maps] can answer for a ray where they leave no doubt. */
     fun provider(maps: ShadowMapProvider): LightShadowProvider? {
         val wantsShadows = VibrancySettings.hardwareRayTracing
-        val wantsIllumination = VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED
+        val wantsIllumination = VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED && !AmbientTerrain.isUnavailable
 
         if ((wantsShadows && !wantedShadows) || (wantsIllumination && !wantedIllumination)) {
             failure = null

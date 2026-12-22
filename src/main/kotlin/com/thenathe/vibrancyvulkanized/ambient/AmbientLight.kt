@@ -121,7 +121,11 @@ object AmbientLight {
         val wantsSmooth = VibrancySettings.vanillaLight == VanillaLightMode.SMOOTH
         val wantsBounce = VibrancySettings.globalIllumination != GlobalIllumination.OFF
 
-        if (level == null || (!wantsSmooth && !wantsBounce) || hasFailed || AmbientTerrain.isBroken) {
+        if (wantsSmooth || wantsBounce) {
+            TerrainShader.reportOwner()
+        }
+
+        if (level == null || (!wantsSmooth && !wantsBounce) || hasFailed || AmbientTerrain.isUnavailable) {
             stop()
             return
         }
