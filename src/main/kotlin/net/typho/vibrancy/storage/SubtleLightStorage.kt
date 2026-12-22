@@ -35,6 +35,9 @@ object SubtleLightStorage {
         // what kind of lights and where they are can change as well
         if (changed || hasLights) {
             updateAround(pos)
+        } else if (!sections.containsKey(pos.asLong()) && hasEmitterAround(pos)) {
+            // it was unloaded and came back, while the section with the lights stayed
+            sections[pos.asLong()] = SubtleLightSection(pos)
         }
     }
 
@@ -52,7 +55,8 @@ object SubtleLightStorage {
                 SectionPos.y(pos) in region.chunkY until region.chunkY + RenderRegion.REGION_HEIGHT &&
                 SectionPos.z(pos) in region.chunkZ until region.chunkZ + RenderRegion.REGION_LENGTH
 
-        emitters.removeIf(::isInRegion)
+        // sections next to the region can belong to none, so nothing else would remove them
+        emitters.filter(::isInRegion).forEach { onSectionRemoved(SectionPos.of(it)) }
         sections.values.removeIf { section ->
             isInRegion(section.pos.asLong()).also { if (it) section.close() }
         }
