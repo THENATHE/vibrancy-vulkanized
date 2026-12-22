@@ -11,7 +11,7 @@ import com.thenathe.vibrancyvulkanized.render.PushConstants
 import com.thenathe.vibrancyvulkanized.render.QuadDraws
 import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider
 import com.thenathe.vibrancyvulkanized.render.SkyShadowProvider
-import com.thenathe.vibrancyvulkanized.render.drawVisibleTerrain
+import com.thenathe.vibrancyvulkanized.render.VisibleTerrain
 import com.thenathe.vibrancyvulkanized.surface.SurfaceShading
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -163,7 +163,7 @@ object SkyLight {
 
         val flags = if (isRendered) shadows.bind(pass) else 0
 
-        drawVisibleTerrain(pass, pipeline, translucent) { region ->
+        VisibleTerrain.draw(pass, pipeline, translucent) { region ->
             PushConstants.begin()
                 .mat4(shadows.shadowMatrix)
                 .vec4(

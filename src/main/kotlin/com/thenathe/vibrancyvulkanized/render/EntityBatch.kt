@@ -111,6 +111,6 @@ class EntityBatch(@JvmField val key: Key) {
             }
         }
 
-        return !QuadDraws.isEmpty
+        return !QuadDraws.isEmpty()
     }
 }

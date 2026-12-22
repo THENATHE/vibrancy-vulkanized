@@ -28,7 +28,7 @@ object TranslucentDepth {
 
         BlockLightRenderer.bindTerrainTextures(pass)
 
-        drawVisibleTerrain(pass, pipeline, true) { region ->
+        VisibleTerrain.draw(pass, pipeline, true) { region ->
             PushConstants.begin()
                 .vec4(
                     (region.originX - frame.camera.intX).toFloat(),

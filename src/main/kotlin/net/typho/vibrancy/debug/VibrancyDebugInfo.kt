@@ -57,7 +57,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
         }
 
         displayer.addToGroup(group, "- Sections changed: ${Vibrancy.sectionsChangedLastFrame}")
-        displayer.addToGroup(group, "- Draw calls: ${Vibrancy.drawCallsThisFrame} (${DrawMode.current.name.lowercase()})")
+        displayer.addToGroup(group, "- Draw calls: ${Vibrancy.drawCallsThisFrame} (${DrawMode.getCurrent().name.lowercase()})")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Raytraced Lights")
         displayer.addToGroup(group, "- Collected (this frame): ${BlockLightRenderer.collected} (avg. ${average(lights.map { it.numCollects })})")
