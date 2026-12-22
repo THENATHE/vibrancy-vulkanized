@@ -158,7 +158,13 @@ public final class SurfaceShading {
         var level = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState;
         var sky = level.skyRenderState;
         var camera = level.cameraRenderState;
+        var skyColor = sky.skyColor;
+        var glow = sky.sunriseAndSunsetColor;
+        // The game only fills in the sky's colours where there is an overworld sky, and not before the
+        // first frame of a world has been extracted.
         boolean isUnderSky = sky.skybox == DimensionType.Skybox.OVERWORLD
+                && skyColor != null
+                && glow != null
                 && (camera.fogType == FogType.NONE || camera.fogType == FogType.ATMOSPHERIC);
         hasSkySheen = isShiny() && isUnderSky;
 
@@ -171,14 +177,19 @@ public final class SurfaceShading {
         }
 
         var horizon = camera.fogData.color;
-        var glow = sky.sunriseAndSunsetColor;
         var light = SkyLight.getLightDirection();
 
         UNIFORM_DATA.clear();
         putVec4(VibrancySettings.fauxPbrStrength, VibrancySettings.rakingLightStrength, 0.0F, 0.0F);
-        putVec4(sky.skyColor.x(), sky.skyColor.y(), sky.skyColor.z(), isUnderSky ? 1.0F : 0.0F);
-        putVec4(horizon.x, horizon.y, horizon.z, 0.0F);
-        putVec4(glow.x(), glow.y(), glow.z(), Math.clamp(glow.w(), 0.0F, 1.0F));
+        if (isUnderSky) {
+            putVec4(skyColor.x(), skyColor.y(), skyColor.z(), 1.0F);
+            putVec4(horizon.x, horizon.y, horizon.z, 0.0F);
+            putVec4(glow.x(), glow.y(), glow.z(), Math.clamp(glow.w(), 0.0F, 1.0F));
+        } else {
+            putVec4(0.0F, 0.0F, 0.0F, 0.0F);
+            putVec4(horizon.x, horizon.y, horizon.z, 0.0F);
+            putVec4(0.0F, 0.0F, 0.0F, 0.0F);
+        }
         putVec4(light.x, light.y, light.z, 0.0F);
         RenderSystem.getDevice().createCommandEncoder().writeToBuffer(uniforms.slice(), UNIFORM_DATA.flip());
     }

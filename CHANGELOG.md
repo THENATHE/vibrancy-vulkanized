@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1+26.4
+
+- Fixed a crash when a world was entered with Faux PBR or raking light already turned on. 0.2.0 and 0.3.0 both had it.
+
 ## 0.3.0+26.4
 
 The code was rewritten from Kotlin to Java. There are no new features, and nothing about the light, the settings or resource packs changed.
