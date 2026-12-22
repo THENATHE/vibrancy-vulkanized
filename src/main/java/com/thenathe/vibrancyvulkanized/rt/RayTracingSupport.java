@@ -9,6 +9,7 @@ import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanFeature;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanPNextStruct;
 import com.mojang.renderpearl.frontend.FrontendGpuDevice;
+import com.thenathe.vibrancyvulkanized.GlobalIllumination;
 import com.thenathe.vibrancyvulkanized.VibrancySettings;
 import com.thenathe.vibrancyvulkanized.rt.mixin.FrontendGpuDeviceAccessor;
 import com.thenathe.vibrancyvulkanized.rt.mixin.VulkanDeviceAccessor;
@@ -41,7 +42,7 @@ public final class RayTracingSupport {
      * drivers could have trouble with these features, so only those who use them should get them.
      */
     public static boolean request() {
-        isRequested = !DISABLED && VibrancySettings.hardwareRayTracing;
+        isRequested = !DISABLED && (VibrancySettings.hardwareRayTracing || VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED);
         return isRequested;
     }
 

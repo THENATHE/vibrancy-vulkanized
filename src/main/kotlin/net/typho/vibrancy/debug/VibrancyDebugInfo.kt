@@ -1,5 +1,6 @@
 package net.typho.vibrancy.debug
 
+import com.thenathe.vibrancyvulkanized.ambient.AmbientLight
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.DrawMode
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
@@ -66,6 +67,9 @@ object VibrancyDebugInfo : DebugScreenEntry {
         displayer.addToGroup(group, "- Entity shadows: ${EntityShadowMaps.count} light(s), ${EntityGeometry.lastEntryCount} model(s)")
         displayer.addToGroup(group, "- Ray tracing: ${BlockLightRenderer.visible.count(BlockLightRenderer::isTraced)} on screen, ${RayTracing.describe()}")
         displayer.addToGroup(group, "- Rendered: ${BlockLightRenderer.rendered}/${BlockLightRenderer.total}")
+
+        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Smooth Light and Global Illumination")
+        displayer.addToGroup(group, "- ${AmbientLight.describe()}")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Subtle Lights")
         displayer.addToGroup(group, "- Updated (this frame): ${SubtleLightStorage.updated} (avg. ${average(subtleSections.map { it.numUpdates })})")

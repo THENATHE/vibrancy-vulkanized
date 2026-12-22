@@ -19,6 +19,9 @@ uniform sampler2D u_AmbientLevels;
 #ifdef BOUNCED_LIGHT
 uniform sampler2D u_AmbientBounce;
 #endif
+#ifdef TRACED_LIGHT
+#include <vibrancy:traced_light.glsl>
+#endif
 
 vec4 sampleAmbientLayer(sampler2D volume, vec2 texel, float layer) {
     vec2 origin = v_AmbientTile.xy + vec2(mod(layer, AMBIENT_LAYERS_PER_ROW), floor(layer / AMBIENT_LAYERS_PER_ROW)) * AMBIENT_GRID;
@@ -81,12 +84,22 @@ vec3 ambientLight() {
 #endif
 
 #ifdef BOUNCED_LIGHT
-    float bounceStrength = strength * clamp((u_AmbientRange.y - reach) * u_AmbientRange.z, 0.0, 1.0) * u_AmbientOrigin.w;
+    float bounceStrength = strength * clamp((u_AmbientRange.y - reach) * u_AmbientRange.z, 0.0, 1.0);
+
+#ifdef TRACED_LIGHT
+    vec4 traced = tracedLight(v_AmbientPosition, normal, away);
+    // the volume's part is less where the section isn't known to it yet
+    bounceStrength = mix(bounceStrength, 1.0, traced.a);
+#endif
 
     if (bounceStrength > 0.0) {
         // fills in what is dark, and leaves what is already bright. The same for all channels, or warm light would turn green
         float darkness = max(1.0 - max(light.r, max(light.g, light.b)), 0.0);
-        light += sampleAmbient(u_AmbientBounce, position).rgb * bounceStrength * darkness;
+        vec3 bounced = sampleAmbient(u_AmbientBounce, position).rgb;
+#ifdef TRACED_LIGHT
+        bounced = mix(bounced, traced.rgb, traced.a);
+#endif
+        light += bounced * (bounceStrength * u_AmbientOrigin.w * darkness);
     }
 #endif
 

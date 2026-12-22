@@ -8,6 +8,7 @@ import com.thenathe.vibrancyvulkanized.VanillaLightMode;
 import com.thenathe.vibrancyvulkanized.VibrancySettings;
 import com.thenathe.vibrancyvulkanized.ambient.AmbientLight;
 import com.thenathe.vibrancyvulkanized.config.screen.VibrancyConfigScreen;
+import com.thenathe.vibrancyvulkanized.rt.RayTracing;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -29,7 +30,7 @@ import java.util.Map;
 /**
  * Smooth vanilla light and global illumination. Scenarios: ambient (scenes with both off and on), ambient-default (scenes
  * with both off, which also runs with a jar from before they existed), ambient-bench (frame times),
- * ambient-terrain (generated terrain).
+ * ambient-terrain (generated terrain), ambient-traced (global illumination with rays, without if they aren't available).
  */
 public final class AmbientQa implements FabricClientGameTest {
     private static long frames;
@@ -87,6 +88,7 @@ public final class AmbientQa implements FabricClientGameTest {
                 case "ambient-default" -> untouched();
                 case "ambient-bench" -> bench();
                 case "ambient-terrain" -> terrain();
+                case "ambient-traced" -> traced();
                 default -> {
                     smoothLight();
                     aroundCorner();
@@ -232,7 +234,12 @@ public final class AmbientQa implements FabricClientGameTest {
         set(VanillaLightMode.UNCHANGED, GlobalIllumination.ON);
         byte[] on = still("corner-on-again");
         set(VanillaLightMode.UNCHANGED, GlobalIllumination.RAY_TRACED);
-        check("Ray Traced falls back to On", Arrays.equals(on, still("corner-ray-traced")), "pictures differ");
+        byte[] traced = still("corner-ray-traced");
+
+        if (!context.computeOnClient(client -> RayTracing.isAvailable())) {
+            check("Ray Traced falls back to On", Arrays.equals(on, traced), "pictures differ");
+        }
+
         torchRoom();
         bouncePictures("room-bounce");
         cave();
@@ -253,7 +260,7 @@ public final class AmbientQa implements FabricClientGameTest {
     }
 
     /** A dark room next to a lit one with a wall of one block between them. */
-    private void sealedRoom() throws IOException {
+    private void sealedRooms() {
         clear();
         command("time set midnight");
         command("fill -12 -61 0 12 -55 14 white_concrete");
@@ -262,6 +269,10 @@ public final class AmbientQa implements FabricClientGameTest {
         command("setblock -2 -59 7 soul_lantern");
         command("setblock -3 -60 3 torch");
         stand(9.5, -58.4, 7.5, 90, 5);
+    }
+
+    private void sealedRoom() throws IOException {
+        sealedRooms();
         // pictures of nothing would be alike whatever happens in there
         context.runOnClient(client -> client.options.gamma().set(1.0));
         set(VanillaLightMode.UNCHANGED, GlobalIllumination.OFF);
@@ -350,6 +361,158 @@ public final class AmbientQa implements FabricClientGameTest {
         }
 
         context.runOnClient(client -> client.options.improvedTransparency().set(false));
+    }
+
+    /** Off, On and Ray Traced side by side, and what only concerns the last one. */
+    private void traced() throws IOException {
+        boolean isAvailable = context.computeOnClient(client -> RayTracing.isAvailable());
+        checks.put("ray tracing available", isAvailable);
+        checks.put("reason", "" + context.<String, RuntimeException>computeOnClient(client -> RayTracing.unavailableReason()));
+
+        corridor();
+        triple("corner");
+
+        if (!isAvailable) {
+            description();
+            return;
+        }
+
+        check("shadows don't use rays unless they are asked to", !VibrancySettings.hardwareRayTracing && !RayTracing.isActive(), RayTracing.describe());
+        steady();
+        sunlitRoom();
+        triple("doorway");
+        cave();
+        triple("cave");
+        torchRoom();
+        triple("room");
+        colouredWalls();
+        triple("coloured-wall");
+        command("summon iron_golem 1.5 -60 9 {NoAI:1b,Rotation:[180f,0f]}");
+        command("summon sheep -2 -60 7.5 {NoAI:1b,Rotation:[200f,0f]}");
+        stand(0.5, -58.2, 2.5, 0, 10);
+        triple("entity");
+        ledges();
+        triple("ledges");
+        sealedPair();
+        tracedChanges();
+        failure();
+        description();
+    }
+
+    private void triple(String name) {
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.OFF);
+        byte[] before = still(name + "-off");
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.ON);
+        still(name + "-on");
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.RAY_TRACED);
+        still(name + "-traced");
+        checks.put("state, " + name, context.computeOnClient(client -> RayTracing.describe()));
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.OFF);
+        check("nothing is left of global illumination, " + name, Arrays.equals(before, still(name + "-off-again")), "pictures differ");
+    }
+
+    /** A white room whose left wall is red and whose right wall is blue. */
+    private void colouredWalls() {
+        clear();
+        command("time set midnight");
+        command("fill -6 -61 0 6 -54 14 white_concrete");
+        command("fill -5 -60 1 5 -56 13 air");
+        command("fill -5 -60 1 -5 -56 13 red_concrete");
+        command("fill 5 -60 1 5 -56 13 blue_concrete");
+        command("setblock -3 -60 10 lantern");
+        command("setblock 3 -60 10 lantern");
+        stand(0.5, -57.6, 1.6, 0, 10);
+    }
+
+    /** Shapes smaller than a block, which the volume knows nothing about. */
+    private void ledges() {
+        clear();
+        command("time set 3500");
+        command("fill -8 -61 4 8 -61 16 white_concrete");
+        command("fill -6 -60 12 6 -55 12 white_concrete");
+        command("fill -6 -56 11 6 -56 11 smooth_quartz_slab[type=top]");
+        command("fill -5 -60 11 -3 -60 11 quartz_stairs[facing=south]");
+        command("fill 1 -60 9 1 -58 9 orange_concrete");
+        command("fill 4 -60 8 6 -60 10 lime_concrete");
+        command("fill 4 -59 9 6 -59 9 smooth_quartz_slab");
+        command("fill -2 -60 7 -2 -58 7 blue_concrete");
+        stand(0.5, -57, 2, 0, 14);
+    }
+
+    private void sealedPair() throws IOException {
+        sealedRooms();
+        context.runOnClient(client -> client.options.gamma().set(1.0));
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.OFF);
+        byte[] before = still("sealed-off");
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.ON);
+        still("sealed-on");
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.RAY_TRACED);
+        int difference = largestDifference(before, still("sealed-traced"));
+        check("no ray gets through a wall", difference <= 1, difference);
+        context.runOnClient(client -> client.options.gamma().set(0.5));
+    }
+
+    /** Nothing may crawl or flicker, neither while standing still nor after having been elsewhere. */
+    private void steady() throws IOException {
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.RAY_TRACED);
+        byte[] first = still("steady-0");
+
+        for (int i = 1; i <= 4; i++) {
+            context.waitTicks(7);
+            check("the light stands still, " + i, Arrays.equals(first, still("steady-" + i)), "pictures differ");
+        }
+
+        for (int step = 0; step < 6; step++) {
+            stand(0.5, -58.4, 2.0 + step * 1.5, -8, 8);
+        }
+
+        stand(0.5, -58.4, 2, -8, 8);
+        check("walking changes nothing", Arrays.equals(first, still("steady-walked")), "pictures differ");
+        stand(200, -50, 90, 0, 20);
+        settle();
+        stand(0.5, -58.4, 2, -8, 8);
+        int difference = largestDifference(first, still("steady-back"));
+        check("coming back changes nothing", difference <= 1, difference);
+    }
+
+    private void tracedChanges() throws IOException {
+        corridor();
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.RAY_TRACED);
+        byte[] before = still("traced-change-1");
+        command("fill 3 -60 13 3 -57 18 stone");
+        int[] ticks = new int[1];
+
+        while (ticks[0] < 100 && (ticks[0] < 2 || !isSettled())) {
+            context.waitTicks(1);
+            ticks[0]++;
+        }
+
+        checks.put("ticks until a change shows, ray traced", ticks[0]);
+        check("a wall keeps the light out", largestDifference(before, still("traced-change-2")) > 8, "pictures are alike");
+        command("fill 3 -60 13 3 -57 18 air");
+        int difference = largestDifference(before, still("traced-change-3"));
+        check("and lets it in again", difference <= 2, difference);
+        command("setblock 7 -59 15 torch");
+        still("traced-change-4");
+        command("setblock 7 -59 15 soul_lantern");
+        difference = largestDifference(before, still("traced-change-5"));
+        check("a lamp that is put back shines like before", difference <= 2, difference);
+    }
+
+    private void failure() {
+        corridor();
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.ON);
+        byte[] on = still("failure-on");
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.RAY_TRACED);
+        still("failure-before");
+        context.runOnClient(client -> RayTracing.INSTANCE.fail(new IllegalStateException("a failure made by the test")));
+        check("a failure leaves the light of On", Arrays.equals(on, still("failure-after")), "pictures differ");
+        check("a failure is reported", RayTracing.getFailure() != null, "");
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.ON);
+        context.waitTicks(3);
+        set(VanillaLightMode.UNCHANGED, GlobalIllumination.RAY_TRACED);
+        context.waitTicks(3);
+        check("choosing it again gives it another try", RayTracing.getFailure() == null && RayTracing.describe().contains("surfaces="), RayTracing.describe());
     }
 
     /** What the settings screen says about global illumination. */
@@ -490,7 +653,12 @@ public final class AmbientQa implements FabricClientGameTest {
 
     private boolean isSettled() {
         boolean isUsed = VibrancySettings.vanillaLight == VanillaLightMode.SMOOTH || isBouncing();
-        return !isUsed || context.computeOnClient(client -> AmbientLight.INSTANCE.isSettled());
+        return !isUsed || context.computeOnClient(client -> AmbientLight.INSTANCE.isSettled() && (!isTracing() || RayTracing.isSettled()));
+    }
+
+    /** Older jars have neither. */
+    private static boolean isTracing() {
+        return isBouncing() && VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED && RayTracing.isAvailable() && RayTracing.getFailure() == null;
     }
 
     /** Older jars don't have the setting. */

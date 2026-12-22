@@ -176,7 +176,9 @@ class ChoiceSetting<T : Any>(
     reload: SettingReload = SettingReload.NONE,
     unavailableReason: () -> Component? = { null },
     /** Added to the tooltip while it returns something. */
-    private val notice: () -> Component? = { null }
+    private val notice: () -> Component? = { null },
+    /** Whether a single value can't be used on this device. It can still be chosen. */
+    private val isUnavailable: (T) -> Boolean = { false }
 ) : Setting<T>(id, category, property, lowEndDefault, reload, unavailableReason) {
     override val tooltip: Component?
         get() {
@@ -188,7 +190,8 @@ class ChoiceSetting<T : Any>(
 
     override fun toJson(value: T) = write(value)
 
-    override fun describe(value: T) = describeValue(value)
+    override fun describe(value: T): Component =
+        if (isUnavailable(value)) Component.translatable("config.vibrancy.unavailable.choice", describeValue(value)) else describeValue(value)
 
     companion object {
         /** Written in lower case, and translated by `config.vibrancy.<id>.<name>`. */
@@ -199,6 +202,7 @@ class ChoiceSetting<T : Any>(
             lowEndDefault: E? = null,
             reload: SettingReload = SettingReload.NONE,
             noinline notice: () -> Component? = { null },
+            noinline isUnavailable: (E) -> Boolean = { false },
             noinline unavailableReason: () -> Component? = { null }
         ) = ChoiceSetting(
             id,
@@ -210,7 +214,8 @@ class ChoiceSetting<T : Any>(
             lowEndDefault,
             reload,
             unavailableReason,
-            notice
+            notice,
+            isUnavailable
         )
     }
 }

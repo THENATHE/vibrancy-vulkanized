@@ -1,34 +1,56 @@
 package com.thenathe.vibrancyvulkanized.ambient
 
-import com.mojang.logging.LogUtils
+import com.mojang.renderpearl.api.textures.GpuTextureView
+import com.thenathe.vibrancyvulkanized.GlobalIllumination
+import com.thenathe.vibrancyvulkanized.VibrancySettings
+import com.thenathe.vibrancyvulkanized.config.HardwareRayTracing
+import com.thenathe.vibrancyvulkanized.render.LightFrame
+import com.thenathe.vibrancyvulkanized.rt.LightSources
 import com.thenathe.vibrancyvulkanized.rt.RayTracing
+import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 
 /**
- * Global illumination with hardware ray tracing, which doesn't exist yet. Choosing it gives what "On" does, and the settings
- * screen says so. docs/changes/ambient-light.md has the design and what it needs from the ray tracing code.
+ * Global illumination with hardware ray tracing. The light on surfaces near the camera comes from rays through the real
+ * terrain, see [com.thenathe.vibrancyvulkanized.rt.TracedSurfaces]. Everything else, which is what is further away, plants
+ * and other shapes without straight sides, and all that isn't ready yet, keeps the light of the volume. Where rays can't be
+ * used at all that is everything, so that it looks like "On".
  */
 object TracedIllumination {
-    private val LOGGER = LogUtils.getLogger()
-    private var hasReported = false
+    /** What the terrain shader needs. */
+    internal class Light(val texture: GpuTextureView, val table: Long)
 
-    /** For the player: why it looks like "On". */
-    fun notice(): Component {
-        // a restart would not help, so there is no point in asking for one
-        val reason = RayTracing.unavailableReason().takeUnless { RayTracing.needsRestart }
+    /** Null while the light of the volume has to do. */
+    internal var light: Light? = null
+        private set
 
-        return if (reason == null) {
-            Component.translatable("config.vibrancy.globalIllumination.mode.not_yet")
-        } else {
-            Component.translatable("config.vibrancy.globalIllumination.mode.no_ray_tracing", reason)
+    /** Whether the config screen shows [mode] as something that this device can't do. */
+    fun isUnavailable(mode: GlobalIllumination) = mode == GlobalIllumination.RAY_TRACED && HardwareRayTracing.unavailableReason() != null
+
+    /** For the player: why it looks like "On" at the moment. */
+    fun notice(): Component? = when {
+        HardwareRayTracing.unavailableReason() != null ->
+            Component.translatable("config.vibrancy.globalIllumination.mode.no_ray_tracing", HardwareRayTracing.unavailableReason()!!)
+        RayTracing.needsRestart -> Component.translatable("config.vibrancy.globalIllumination.mode.restart")
+        VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED && RayTracing.failure != null ->
+            Component.translatable("config.vibrancy.globalIllumination.mode.failed", RayTracing.failure!!)
+        else -> null
+    }
+
+    /** Outside of render passes, after the structure for rays was brought up to date. */
+    internal fun update(frame: LightFrame, sources: LightSources, isVisible: (Long) -> Boolean) {
+        light = null
+        val scene = RayTracing.illuminationScene ?: return
+
+        try {
+            scene.updateSurfaces(BlockPos(frame.camera.intX, frame.camera.intY, frame.camera.intZ), sources, isVisible)
+            light = scene.surfaceLight?.let { Light(it, scene.surfaceTable) }
+        } catch (problem: Throwable) {
+            RayTracing.fail(problem)
         }
     }
 
-    /** Called while it is chosen. */
-    fun reportFallback() {
-        if (!hasReported) {
-            hasReported = true
-            LOGGER.info("(Vibrancy) Ray traced global illumination is not part of this version, using the normal one")
-        }
+    fun stop() {
+        light = null
     }
 }

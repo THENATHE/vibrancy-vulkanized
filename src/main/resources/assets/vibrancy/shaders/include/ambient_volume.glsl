@@ -1,6 +1,7 @@
 layout(std140) uniform u_Ambient {
     vec4 u_AmbientOrigin; // the camera's block, repeating with the table, w: strength of bounced light
     vec4 u_AmbientRange; // where levels and bounced light have faded out, z: how fast they do
+    uvec4 u_AmbientTraced; // xy: address of the sections for ray traced light
 };
 
 // same as in AmbientAtlas and AmbientTile

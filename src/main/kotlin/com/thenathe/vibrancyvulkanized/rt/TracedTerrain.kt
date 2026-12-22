@@ -6,6 +6,7 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.chunk.RenderRegionCache
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
+import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.typho.vibrancy.storage.RaytracedLight
 import org.lwjgl.vulkan.VkCommandBuffer
 import java.util.IdentityHashMap
@@ -13,9 +14,15 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The terrain that lights can reach, in one level. A section is meshed when the first light reaches it and again when its
- * blocks change, and dropped some time after the last light has gone.
+ * blocks change, and dropped some time after the last light has gone. With [surfaces] the terrain around the camera is
+ * there too, for global illumination.
  */
-internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, private val structures: AccelerationStructures) : AutoCloseable {
+internal class TracedTerrain(
+    client: Minecraft,
+    private val level: ClientLevel,
+    private val structures: AccelerationStructures,
+    private val surfaces: TracedSurfaces?
+) : AutoCloseable {
     companion object {
         /** About 128 KB each, so this is up to 128 MB. Lights that don't fit keep their shadow maps. */
         const val MAX_SECTIONS = 1024
@@ -28,7 +35,13 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
     }
 
     /** What meshes are made with. All of it is replaced on resource reload, and the texture coordinates in a mesh with it. */
-    private data class MeshInputs(val level: ClientLevel?, val blockModels: Any, val fluidModels: Any, val blockColors: Any, val cutoutLeaves: Boolean) {
+    private data class MeshInputs(
+        val level: ClientLevel?,
+        val blockModels: Any,
+        val fluidModels: Any,
+        val blockColors: Any,
+        val cutoutLeaves: Boolean
+    ) {
         constructor(client: Minecraft) : this(
             client.level,
             client.modelManager.blockStateModelSet,
@@ -49,6 +62,9 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
         var isWanted = false
         var version = 0L
         var lastWanted = 0L
+        /** What has changed since the last mesh was asked for, in blocks. */
+        var changes: BoundingBox? = null
+        var meshedChanges: BoundingBox? = null
 
         fun release() {
             section?.release()
@@ -63,7 +79,7 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
     }
 
     private val inputs = MeshInputs(client)
-    private val mesher = SectionMesher(client)
+    private val mesher = SectionMesher(client, surfaces != null)
     private val entries = Long2ObjectOpenHashMap<Entry>()
     private val sectionsY = level.minSectionY..level.maxSectionY
 
@@ -71,10 +87,15 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
     private var tracedLights = IdentityHashMap<RaytracedLight, TracedLight>()
     private var lights = listOf<RaytracedLight>()
     private var chosen = 0
+    private var center: SectionPos? = null
 
     private var waiting = 0
     private var lastVersion = 0L
     private var sceneChanged = true
+    private var hasSkipped = false
+    /** Changes whenever [isBuilt] does. */
+    var buildVersion = 0L
+        private set
     private var now = System.nanoTime()
     private var lastBuild = now
     private var sceneBuilds = 0
@@ -88,9 +109,11 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
 
     fun isReady(light: RaytracedLight) = tracedLights[light]?.isReady == true
 
-    /** [nearest] is sorted by distance. Returns whether anything is different from the last time. */
-    fun select(nearest: List<RaytracedLight>): Boolean {
-        if (nearest.size == lights.size && nearest.indices.all { nearest[it] === lights[it] }) {
+    /** [nearest] is sorted by distance to [camera]. Returns whether anything is different from the last time. */
+    fun select(nearest: List<RaytracedLight>, camera: SectionPos): Boolean {
+        val center = camera.takeIf { surfaces != null }
+
+        if (center == this.center && nearest.size == lights.size && nearest.indices.all { nearest[it] === lights[it] }) {
             return false
         }
 
@@ -99,7 +122,9 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
             traced[it] = tracedLights[it] ?: TracedLight(SectionSelection.reached(it.x, it.y, it.z, it.info.radius.toDouble(), sectionsY))
         }
 
-        val selection = SectionSelection.choose(nearest.map { traced.getValue(it).sections }, MAX_SECTIONS)
+        val around = center?.let { SectionSelection.around(it, TracedSurfaces.RADIUS + 1, TracedSurfaces.RADIUS_Y + 1, sectionsY) } ?: LongArray(0)
+        val selection = SectionSelection.choose(nearest.map { traced.getValue(it).sections }, MAX_SECTIONS, around)
+        this.center = center
         tracedLights = traced
         lights = nearest
         chosen = selection.lights
@@ -124,7 +149,13 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
         for (x in ((pos.x - 1) shr 4)..((pos.x + 1) shr 4)) {
             for (y in ((pos.y - 1) shr 4)..((pos.y + 1) shr 4)) {
                 for (z in ((pos.z - 1) shr 4)..((pos.z + 1) shr 4)) {
-                    entries[SectionPos.asLong(x, y, z)]?.isDirty = true
+                    val entry = entries[SectionPos.asLong(x, y, z)] ?: continue
+                    entry.isDirty = true
+
+                    if (surfaces != null) {
+                        @Suppress("DEPRECATION")
+                        entry.changes = entry.changes?.encapsulate(pos) ?: BoundingBox(pos)
+                    }
                 }
             }
         }
@@ -153,7 +184,7 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
             structures.releaseScratch()
         }
 
-        return sceneChanged || waiting > 0 || structures.hasCompactionWaiting()
+        return sceneChanged || waiting > 0 || hasSkipped || structures.hasCompactionWaiting()
     }
 
     private fun dropUnused() {
@@ -163,16 +194,25 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
             when {
                 !level.chunkSource.hasChunk(SectionPos.x(entry.key), SectionPos.z(entry.key)) -> {
                     sceneChanged = sceneChanged || (entry.isWanted && entry.section != null)
-                    entry.release()
+                    release(entry)
                     !entry.isWanted
                 }
                 !entry.isWanted && (isFull || now - entry.lastWanted > KEEP_UNUSED) -> {
-                    entry.release()
+                    release(entry)
                     true
                 }
                 else -> false
             }
         }
+    }
+
+    private fun release(entry: Entry) {
+        if (entry.isBuilt) {
+            buildVersion++
+        }
+
+        entry.release()
+        surfaces?.remove(entry.key)
     }
 
     private fun requestMeshes() {
@@ -187,17 +227,40 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
         }
 
         // changes to what already casts shadows first, then the surroundings of the nearest light
-        val center = lights.firstOrNull()?.pos ?: BlockPos.ZERO
+        val center = center?.center() ?: lights.firstOrNull()?.pos ?: BlockPos.ZERO
         val regions = RenderRegionCache()
 
-        for (entry in due.sortedWith(compareBy({ !it.isBuilt }, { it.origin.offset(8, 8, 8).distSqr(center) })).take(MAX_WAITING - waiting)) {
+        for (entry in due.filterNot(::skipAir).sortedWith(compareBy({ !it.isBuilt }, { it.origin.offset(8, 8, 8).distSqr(center) })).take(MAX_WAITING - waiting)) {
             entry.isDirty = false
             entry.isWaiting = true
             // never the same twice, as an entry can be dropped and come back while its mesh is being made
             entry.version = ++lastVersion
+            entry.meshedChanges = entry.changes
+            entry.changes = null
             waiting++
             mesher.submit(entry.key, entry.version, regions.createRegion(level, entry.key))
         }
+    }
+
+    /** A section without blocks needs no mesh. Returns whether that is the case. */
+    private fun skipAir(entry: Entry): Boolean {
+        val chunk = level.getChunk(SectionPos.x(entry.key), SectionPos.z(entry.key))
+
+        if (!chunk.getSection(chunk.getSectionIndexFromSectionY(SectionPos.y(entry.key))).hasOnlyAir()) {
+            return false
+        }
+
+        sceneChanged = sceneChanged || entry.section != null
+        surfaces?.clear(entry.key, entry.changes)
+        entry.release()
+        entry.isDirty = false
+        entry.isBuilt = true
+        buildVersion++
+        entry.changes = null
+        // a mesh of what was there before could still be on its way
+        entry.version = ++lastVersion
+        hasSkipped = true
+        return true
     }
 
     /** Meshing reads the blocks around a section too, and would take missing ones for air. */
@@ -243,13 +306,18 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
                 entry.isBuilt = true
             }
 
+            built.forEachIndexed { index, entry ->
+                surfaces?.replace(commands, entry.key, meshes[index].surfaces ?: SectionSurfaces.EMPTY, entry.meshedChanges)
+            }
+
             sceneChanged = true
+            buildVersion++
             lastBuild = now
         }
 
         if (sceneChanged) {
             val placements = entries.values.filter { it.isWanted }.mapNotNull { entry ->
-                entry.section?.let { AccelerationStructures.Placement(it, entry.origin) }
+                entry.section?.let { AccelerationStructures.Placement(it, entry.origin, surfaces?.address(entry.key) ?: 0L) }
             }
             structures.buildScene(commands, placements, origin)
             sceneChanged = false
@@ -259,11 +327,15 @@ internal class TracedTerrain(client: Minecraft, private val level: ClientLevel, 
 
     /** Call after [record], which can have added what a light was waiting for. */
     fun updateReadiness() {
+        hasSkipped = false
         lights.forEachIndexed { index, light ->
             val traced = tracedLights.getValue(light)
             traced.isReady = index < chosen && traced.sections.all { entries[it]?.isBuilt == true }
         }
     }
+
+    /** Whether a section shows its blocks. True above and below the world, where there are none. */
+    fun isBuilt(x: Int, y: Int, z: Int) = y !in sectionsY || entries[SectionPos.asLong(x, y, z)]?.isBuilt == true
 
     /** Whether nothing is left to do until something changes. */
     val isSettled: Boolean

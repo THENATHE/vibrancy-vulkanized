@@ -11,6 +11,12 @@ object SodiumShaderPatch {
         .insertAfter("#include <sodium:chunk_material.glsl>", "\n#include <vibrancy:ambient_light.glsl>")
         ?.replaceOnce("color *= v_Color;", "color *= v_Color;\n#ifndef OIT_ALPHA_ONLY\n    color.rgb *= ambientLight();\n#endif\n")
 
+    /** Lets a shader read memory by its address. Extensions have to come right after the first line. */
+    fun withAddresses(source: String): String = source.replaceFirst(
+        "\n",
+        "\n#extension GL_EXT_buffer_reference : require\n#extension GL_EXT_buffer_reference_uvec2 : require\n"
+    )
+
     private fun String.insertAfter(anchor: String, text: String) = replaceOnce(anchor, anchor + text)
 
     private fun String.replaceOnce(old: String, new: String): String? =

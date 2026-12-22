@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout
 import com.mojang.renderpearl.api.pipeline.ShaderType
 import com.mojang.renderpearl.api.pipeline.UniformType
+import com.thenathe.vibrancyvulkanized.rt.RayTracing
 import net.minecraft.client.renderer.ShaderDefines
 import net.minecraft.resources.Identifier
 import net.typho.vibrancy.Vibrancy
@@ -25,6 +26,8 @@ object AmbientTerrain {
 
     private val sodiumShader = Identifier.fromNamespaceAndPath("sodium", "blocks/block_layer_opaque")
     private val shader = Vibrancy.id("ambient/sodium_terrain")
+    /** The same with what it takes to look up ray traced light, which only some devices can compile. */
+    private val tracedShader = Vibrancy.id("ambient/sodium_terrain_traced")
 
     private val common = BindGroupLayout.builder()
         .withUniform("u_Ambient", UniformType.UNIFORM_BUFFER)
@@ -33,7 +36,9 @@ object AmbientTerrain {
     private val levels = BindGroupLayout.builder().withUniform("u_AmbientLevels", UniformType.COMBINED_IMAGE_SAMPLER).build()
     private val bounce = BindGroupLayout.builder().withUniform("u_AmbientBounce", UniformType.COMBINED_IMAGE_SAMPLER).build()
 
-    private data class Key(val pipeline: RenderPipeline, val smooth: Boolean, val bounce: Boolean)
+    private val traced = BindGroupLayout.builder().withUniform("u_TracedLight", UniformType.COMBINED_IMAGE_SAMPLER).build()
+
+    private data class Key(val pipeline: RenderPipeline, val smooth: Boolean, val bounce: Boolean, val traced: Boolean)
 
     private val pipelines = HashMap<Key, RenderPipeline>()
 
@@ -48,8 +53,14 @@ object AmbientTerrain {
             return null
         }
 
-        val key = Key(pipeline, AmbientLight.isSmooth, AmbientLight.hasBounce)
+        val key = Key(pipeline, AmbientLight.isSmooth, AmbientLight.hasBounce, AmbientLight.isTraced)
         val compiled = RenderSystem.getCompiledPipelineNullable(pipelines.getOrPut(key) { create(key) }, subpass)
+
+        if (compiled == null && key.traced) {
+            RayTracing.fail(IllegalStateException("the graphics driver rejected the shader for ray traced global illumination"))
+            TracedIllumination.stop()
+            return replace(pipeline, subpass)
+        }
 
         if (compiled == null) {
             giveUp("terrain could not be drawn with them on ${RenderSystem.getDevice().deviceInfo.name()}")
@@ -82,9 +93,16 @@ object AmbientTerrain {
             layouts.add(bounce)
         }
 
+        if (key.traced) {
+            flags.add("TRACED_LIGHT")
+            layouts.add(traced)
+        }
+
         return RenderPipeline(
-            pipeline.location.withSuffix("/vibrancy_ambient" + (if (key.smooth) "_smooth" else "") + (if (key.bounce) "_bounce" else "")),
-            pipeline.shaders.mapValues { shader },
+            pipeline.location.withSuffix(
+                "/vibrancy_ambient" + (if (key.smooth) "_smooth" else "") + (if (key.bounce) "_bounce" else "") + (if (key.traced) "_traced" else "")
+            ),
+            pipeline.shaders.mapValues { if (key.traced) tracedShader else shader },
             ShaderDefines(defines.values(), flags),
             layouts,
             pipeline.colorTargetStates.toTypedArray(),
@@ -107,12 +125,16 @@ object AmbientTerrain {
     /** Called when the game looks up a shader. [find] returns the source of another one. */
     @JvmStatic
     fun source(id: Identifier, type: ShaderType, find: (Identifier, ShaderType) -> String?): String? {
-        if (id != shader) {
+        if (id != shader && id != tracedShader) {
             return null
         }
 
         val source = find(sodiumShader, type)
         val patched = source?.let { if (type == ShaderType.VERTEX) SodiumShaderPatch.vertex(it) else SodiumShaderPatch.fragment(it) }
+
+        if (patched != null && id == tracedShader) {
+            return SodiumShaderPatch.withAddresses(patched)
+        }
 
         if (patched == null) {
             giveUp("this version of Sodium has different shaders")

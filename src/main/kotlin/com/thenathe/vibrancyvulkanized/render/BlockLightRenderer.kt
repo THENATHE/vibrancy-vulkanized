@@ -106,7 +106,10 @@ object BlockLightRenderer {
     private fun updateShadows(lights: List<RaytracedLight>, frame: LightFrame) {
         val wasRayTracing = shadows !== shadowMaps
 
-        if (RayTracing.provider(shadowMaps) != null) {
+        if (RayTracing.provider(shadowMaps) == null) {
+            // global illumination can need the terrain without any light doing so
+            RayTracing.update(listOf(), listOf(), frame)
+        } else {
             val nearest = RayBudget.count(lights.map { it.distanceSquared }, VibrancySettings.maxRayTracedLights, VibrancySettings.rayTracedLightDistance)
             lights.forEachIndexed { index, light -> light.wantsRays = index < nearest }
 

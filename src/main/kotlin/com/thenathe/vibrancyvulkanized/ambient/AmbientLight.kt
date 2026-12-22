@@ -8,6 +8,8 @@ import com.thenathe.vibrancyvulkanized.GlobalIllumination
 import com.thenathe.vibrancyvulkanized.VanillaLightMode
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.render.LightFrame
+import com.thenathe.vibrancyvulkanized.rt.LightSources
+import com.thenathe.vibrancyvulkanized.rt.RayTracing
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
@@ -94,6 +96,9 @@ object AmbientLight {
         private set
     var hasBounce = false
         private set
+    /** Whether rays have a say in the bounced light. */
+    val isTraced: Boolean
+        get() = hasBounce && TracedIllumination.light != null
 
     // debug info
     var uploads = 0L
@@ -145,16 +150,22 @@ object AmbientLight {
             return
         }
 
-        if (VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED) {
-            TracedIllumination.reportFallback()
-        }
-
         val atlas = atlas ?: AmbientAtlas().also { atlas = it }
         atlas.setUsed(wantsSmooth, wantsBounce)
 
         updateOptions(worker, wantsSmooth, wantsBounce)
         updateCenter(worker, level, SectionPos.of(frame.camera.intX shr 4, frame.camera.intY shr 4, frame.camera.intZ shr 4))
         markVisible(worker, manager)
+
+        if (VibrancySettings.globalIllumination == GlobalIllumination.RAY_TRACED) {
+            TracedIllumination.update(
+                frame,
+                LightSources(options?.sun, options?.lightBrightness ?: 0f, options?.glowBrightness ?: 0f)
+            ) { sections[it]?.isWanted == true }
+        } else {
+            TracedIllumination.stop()
+        }
+
         takeSnapshots(worker, level)
         takeResults(worker, atlas)
         fadeIn(atlas)
@@ -167,7 +178,8 @@ object AmbientLight {
             LEVELS_END,
             BOUNCE_END,
             1f / FADE_LENGTH,
-            0f
+            0f,
+            address = TracedIllumination.light?.table ?: 0L
         )
 
         isSmooth = wantsSmooth
@@ -351,6 +363,8 @@ object AmbientLight {
     /** Called whenever something in a section looks different, which includes its light. */
     @JvmStatic
     fun sectionChanged(x: Int, y: Int, z: Int) {
+        RayTracing.sectionChanged(x, y, z)
+
         if (worker != null) {
             val section = sections[SectionPos.asLong(x, y, z)] ?: return
 
@@ -503,6 +517,10 @@ object AmbientLight {
         pass.setUniform("u_AmbientTable", atlas.tableView, nearest)
         atlas.levels?.let { pass.setUniform("u_AmbientLevels", it, linear) }
         atlas.bounce?.let { pass.setUniform("u_AmbientBounce", it, linear) }
+
+        if (isTraced) {
+            TracedIllumination.light?.let { pass.setUniform("u_TracedLight", it.texture, linear) }
+        }
     }
 
     /**
@@ -558,6 +576,7 @@ object AmbientLight {
     fun stop() {
         isSmooth = false
         hasBounce = false
+        TracedIllumination.stop()
 
         if (worker == null && atlas == null) {
             return

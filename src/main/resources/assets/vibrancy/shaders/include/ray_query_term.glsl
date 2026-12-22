@@ -1,48 +1,12 @@
 // Terrain shadows from hardware ray queries, see docs/RT-DESIGN.md. The extensions are enabled at the top of render_ray_query.fsh.
-// The game can't bind the acceleration structure or storage buffers, they come in as addresses.
+#include <vibrancy:traced_terrain.glsl>
 
-struct TracedQuad {
-    uint uv[4];
-    uint tintAndKind; // colour in the lower three bytes
-};
-
-struct TracedSection {
-    uvec2 quads; // without the opaque ones
-    uvec2 unused;
-};
-
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer TracedQuads { TracedQuad at[]; };
-layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer TracedSections { TracedSection at[]; };
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer TracedLight {
     vec3 position; // relative to the origin of the structure
     float unused;
     uvec2 sections;
     uvec2 unused2;
 };
-
-// same as in SectionMesh
-const uint KIND_CUTOUT = 1u;
-// same as in AccelerationStructures
-const uint MASK_TERRAIN = 1u;
-
-// same as Sodium's materials, which the shadow maps go by
-const float CUTOUT_ALPHA = 0.5;
-const float TRANSLUCENT_ALPHA = 0.1;
-
-// corners in the structure are rounded to 1/1024 block
-const float RAY_OFFSET = 0.003;
-
-uniform sampler2D u_TransmissionTex;
-
-// Triangles are (0, 1, 2) and (0, 2, 3) of the quad
-vec4 sampleTracedQuad(TracedQuad quad, uint primitive, vec2 barycentrics) {
-    bool isSecond = (primitive & 1u) != 0u;
-    vec2 a = unpackUnorm2x16(quad.uv[0]);
-    vec2 b = unpackUnorm2x16(quad.uv[isSecond ? 2 : 1]);
-    vec2 c = unpackUnorm2x16(quad.uv[isSecond ? 3 : 2]);
-    vec4 texel = textureLod(u_TransmissionTex, a + (b - a) * barycentrics.x + (c - a) * barycentrics.y, 0.0);
-    return vec4(texel.rgb * unpackUnorm4x8(quad.tintAndKind).rgb, texel.a);
-}
 
 uniform sampler2D u_ShadowTex;
 uniform sampler2D u_TranslucentDepthTex;
@@ -121,29 +85,5 @@ vec3 terrainShadow(vec3 lightToFrag, vec3 normal, float radius, float brightness
     // with some slack, as the map only has the distance at the middle of each texel
     float rayLength = distanceToLight - max(SHADOW_NEAR, distanceToLight * clearance * 0.97 - 0.1);
 
-    // Goes from the surface to the light. Like in a shadow map, only faces turned towards the light count, which the ray
-    // meets from behind. That halves the work on closed shapes and keeps a lamp from shading itself.
-    vec3 transmitted = vec3(1.0);
-    rayQueryEXT query;
-    rayQueryInitializeEXT(query, accelerationStructureEXT(u_ShadowData.xy), gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullFrontFacingTrianglesEXT,
-        MASK_TERRAIN, light.position - toLight, 0.0, toLight / distanceToLight, rayLength);
-
-    // opaque quads end the ray without coming through here
-    while (rayQueryProceedEXT(query)) {
-        TracedSection section = TracedSections(light.sections).at[rayQueryGetIntersectionInstanceCustomIndexEXT(query, false)];
-        uint primitive = uint(rayQueryGetIntersectionPrimitiveIndexEXT(query, false));
-        TracedQuad quad = TracedQuads(section.quads).at[primitive >> 1];
-        uint kind = quad.tintAndKind >> 24;
-        vec4 texel = sampleTracedQuad(quad, primitive, rayQueryGetIntersectionBarycentricsEXT(query, false));
-
-        if (kind == KIND_CUTOUT) {
-            if (texel.a >= CUTOUT_ALPHA) {
-                rayQueryConfirmIntersectionEXT(query);
-            }
-        } else if (texel.a >= TRANSLUCENT_ALPHA) {
-            transmitted *= mix(texel.rgb, vec3(1.0), texel.a);
-        }
-    }
-
-    return rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionNoneEXT ? transmitted : vec3(0.0);
+    return lightAlongRay(u_ShadowData.xy, light.sections, light.position - toLight, toLight / distanceToLight, rayLength);
 }

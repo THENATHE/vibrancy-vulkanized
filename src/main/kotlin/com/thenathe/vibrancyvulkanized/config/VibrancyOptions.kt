@@ -24,7 +24,13 @@ object VibrancyOptions {
         BooleanSetting("appearance.removeFaceShading", GENERAL, VibrancySettings::removeFaceShading),
         BooleanSetting("appearance.hideEndFlash", GENERAL, VibrancySettings::hideEndFlash),
 
-        ChoiceSetting.ofEnum("globalIllumination.mode", GENERAL, VibrancySettings::globalIllumination, notice = TracedIllumination::notice),
+        ChoiceSetting.ofEnum(
+            "globalIllumination.mode",
+            GENERAL,
+            VibrancySettings::globalIllumination,
+            notice = TracedIllumination::notice,
+            isUnavailable = TracedIllumination::isUnavailable
+        ),
         FactorSetting("globalIllumination.strength", GENERAL, VibrancySettings::globalIlluminationStrength, 0.25f..2f),
 
         BooleanSetting("blockLights.raytraced.enabled", BLOCK_LIGHTS, VibrancySettings::raytracedLightsEnabled),

@@ -44,8 +44,9 @@ final class AccelerationStructures {
             | KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
 
     private static final long STAGE_BUILD = KHRAccelerationStructure.VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
-    private static final long STAGE_COPY = VK10.VK_PIPELINE_STAGE_TRANSFER_BIT;
-    private static final long STAGE_FRAGMENT = VK10.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    static final long STAGE_COPY = VK10.VK_PIPELINE_STAGE_TRANSFER_BIT;
+    static final long STAGE_VERTEX = VK10.VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
+    static final long STAGE_FRAGMENT = VK10.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     private static final long READ_STRUCTURE = KHRAccelerationStructure.VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR;
     private static final long WRITE_STRUCTURE = KHRAccelerationStructure.VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
 
@@ -92,8 +93,8 @@ final class AccelerationStructures {
     /** Not in use yet: for a structure of entity models beside the sections, see "Entities" in docs/RT-DESIGN.md. */
     static final int MASK_ENTITIES = 2;
 
-    /** Where a section stands in the world. */
-    record Placement(Section section, BlockPos origin) {
+    /** Where a section stands in the world, and the address of its {@link SectionSurfaces} or 0. */
+    record Placement(Section section, BlockPos origin, long surfaces) {
     }
 
     private final class Structure {
@@ -398,7 +399,7 @@ final class AccelerationStructures {
             writeInstance(instances.mapped + (long) index * INSTANCE_BYTES, index, section.structure.address, placement.origin().subtract(origin));
             long entry = sectionTable.mapped + (long) index * SECTION_ENTRY_BYTES;
             MemoryUtil.memPutLong(entry, section.shading.address);
-            MemoryUtil.memPutLong(entry + 8, 0);
+            MemoryUtil.memPutLong(entry + 8, placement.surfaces());
             index++;
         }
 
@@ -465,7 +466,7 @@ final class AccelerationStructures {
         return scene == null ? 0L : scene.buffer.size;
     }
 
-    private static void barrier(VkCommandBuffer commands, MemoryStack stack, long fromStage, long fromAccess, long toStage, long toAccess) {
+    static void barrier(VkCommandBuffer commands, MemoryStack stack, long fromStage, long fromAccess, long toStage, long toAccess) {
         var barrier = VkMemoryBarrier2.calloc(1, stack).sType$Default()
                 .srcStageMask(fromStage).srcAccessMask(fromAccess).dstStageMask(toStage).dstAccessMask(toAccess);
         KHRSynchronization2.vkCmdPipelineBarrier2KHR(commands, VkDependencyInfo.calloc(stack).sType$Default().pMemoryBarriers(barrier));

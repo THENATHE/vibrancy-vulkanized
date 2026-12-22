@@ -33,12 +33,27 @@ internal object SectionSelection {
         return reached.toLongArray()
     }
 
+    /** The sections up to [horizontal] and [vertical] sections away from [center]. */
+    fun around(center: SectionPos, horizontal: Int, vertical: Int, sectionsY: IntRange): LongArray {
+        val found = LongArrayList()
+
+        for (y in (center.y - vertical).coerceAtLeast(sectionsY.first)..(center.y + vertical).coerceAtMost(sectionsY.last)) {
+            for (z in center.z - horizontal..center.z + horizontal) {
+                for (x in center.x - horizontal..center.x + horizontal) {
+                    found.add(SectionPos.asLong(x, y, z))
+                }
+            }
+        }
+
+        return found.toLongArray()
+    }
+
     /**
      * Takes lights in the order given for as long as all of their sections fit into [limit]. Stops at the first that
-     * doesn't fit, so that the outcome doesn't jump around as the camera moves.
+     * doesn't fit, so that the outcome doesn't jump around as the camera moves. [always] are chosen no matter what.
      */
-    fun choose(reachedByLight: List<LongArray>, limit: Int): Selection {
-        val sections = LongOpenHashSet()
+    fun choose(reachedByLight: List<LongArray>, limit: Int, always: LongArray = LongArray(0)): Selection {
+        val sections = LongOpenHashSet(always)
 
         reachedByLight.forEachIndexed { index, reached ->
             if (sections.size + reached.count { !sections.contains(it) } > limit) {

@@ -9,6 +9,9 @@ layout(location = 6) out vec2 v_AmbientCoord; // the game's own light, looked up
 layout(location = 6) out vec3 v_AmbientLight; // the game's own light, the way the game does it
 #endif
 layout(location = 7) flat out vec3 v_AmbientTile; // first texel of the section's tile, z: strength
+#ifdef TRACED_LIGHT
+layout(location = 8) flat out int v_TracedSection; // its place in TracedSurfaces' table
+#endif
 
 uniform sampler2D u_AmbientTable;
 
@@ -22,6 +25,9 @@ void passAmbientLight(vec3 viewPosition, vec3 regionOffset) {
     v_AmbientView = viewPosition;
 #ifdef SMOOTH_LIGHT
     v_AmbientCoord = _vert_tex_light_coord;
+#endif
+#ifdef TRACED_LIGHT
+    v_TracedSection = (section.y * int(AMBIENT_TABLE.z) + section.z) * int(AMBIENT_TABLE.x) + section.x;
 #endif
     v_AmbientTile = vec3(floor(entry.xy * 255.0 + 0.5) * AMBIENT_TILE, entry.z);
 }

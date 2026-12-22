@@ -10,7 +10,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,13 +36,16 @@ final class SectionMesher {
     /** Also the lock that keeps {@code closed} from being set between checking it and adding a mesh. */
     private final ArrayDeque<Result> finished = new ArrayDeque<>();
     private final SectionCompiler compiler;
+    private final @Nullable SurfaceCollector surfaceCollector;
     /** Only touched on the worker. */
     private final SectionBufferBuilderPack buffers = new SectionBufferBuilderPack();
     private volatile long nanoseconds;
     private volatile int meshed;
     private volatile boolean closed;
 
-    SectionMesher(Minecraft client) {
+    /** {@code collectsSurfaces} is for global illumination, shadows don't need them. */
+    SectionMesher(Minecraft client, boolean collectsSurfaces) {
+        this.surfaceCollector = collectsSurfaces ? new SurfaceCollector() : null;
         // No smooth lighting: it is the slowest part of meshing and only changes vertex colours.
         compiler = new SectionCompiler(false, client.options.cutoutLeaves().get(), client.getModelManager().getBlockStateModelSet(),
                 client.getModelManager().getFluidStateModelSet(), client.getBlockColors());
@@ -69,7 +74,14 @@ final class SectionMesher {
         SectionCompiler.Results results = null;
         try {
             results = compiler.compile(SectionPos.of(section), region, VertexSorting.DISTANCE_TO_ORIGIN, buffers);
-            return SectionMesh.decode(results.renderedLayers, region, SectionPos.of(section).origin());
+            BlockPos origin = SectionPos.of(section).origin();
+            if (surfaceCollector == null) {
+                return SectionMesh.decode(results.renderedLayers, region, origin, null);
+            }
+            SectionSurfaces.Builder surfaces = new SectionSurfaces.Builder();
+            SectionMesh mesh = SectionMesh.decode(results.renderedLayers, region, origin, surfaceCollector.into(surfaces));
+            mesh.surfaces = surfaceCollector.complete(region, origin, surfaces);
+            return mesh;
         } catch (RuntimeException exception) {
             LOGGER.warn("Section {} casts no ray traced shadows, it could not be meshed", SectionPos.of(section), exception);
             return SectionMesh.empty();

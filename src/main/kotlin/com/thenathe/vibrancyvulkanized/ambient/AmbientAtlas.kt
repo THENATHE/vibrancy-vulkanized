@@ -23,7 +23,7 @@ class AmbientAtlas : AutoCloseable {
         const val TABLE_WIDTH = 16
         const val TABLE_HEIGHT = 12
 
-        private const val UNIFORM_BYTES = 32
+        private const val UNIFORM_BYTES = 48
 
         fun tableIndex(x: Int, y: Int, z: Int) =
             (Math.floorMod(y, TABLE_HEIGHT) * TABLE_WIDTH + Math.floorMod(z, TABLE_WIDTH)) * TABLE_WIDTH + Math.floorMod(x, TABLE_WIDTH)
@@ -135,9 +135,11 @@ class AmbientAtlas : AutoCloseable {
         }
     }
 
-    fun writeUniforms(vararg values: Float) {
+    /** Two vec4 and the [address] of the table for ray traced light, or 0. */
+    fun writeUniforms(vararg values: Float, address: Long) {
         uniformData.clear()
         values.forEach { uniformData.putFloat(it) }
+        uniformData.putInt(address.toInt()).putInt((address ushr 32).toInt()).putLong(0L)
         RenderSystem.getDevice().createCommandEncoder().writeToBuffer(uniforms.slice(), uniformData.flip())
     }
 

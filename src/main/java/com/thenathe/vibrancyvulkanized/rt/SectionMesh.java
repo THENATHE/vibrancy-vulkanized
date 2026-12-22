@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 
 /**
@@ -36,6 +37,8 @@ final class SectionMesh {
 
     final int opaqueQuads;
     final int otherQuads;
+    /** Null if nobody asked for them. */
+    @Nullable SectionSurfaces surfaces;
     private long positions;
     private long shading;
 
@@ -67,10 +70,11 @@ final class SectionMesh {
         shading = 0;
     }
 
-    /** {@code blocks} and the section's {@code origin} are where the quads were made from. */
-    static SectionMesh decode(Map<ChunkSectionLayer, MeshData> layers, BlockGetter blocks, BlockPos origin) {
+    /** {@code blocks} and the section's {@code origin} are where the quads were made from. Adds what it finds to {@code surfaces}. */
+    static SectionMesh decode(Map<ChunkSectionLayer, MeshData> layers, BlockGetter blocks, BlockPos origin,
+            @Nullable SurfaceReader surfaces) {
         OpaqueQuads opaque = new OpaqueQuads();
-        read(layers.get(ChunkSectionLayer.SOLID), ChunkSectionLayer.SOLID, blocks, origin, (quad, corners, uvs, tint) -> opaque.add(corners));
+        read(layers.get(ChunkSectionLayer.SOLID), ChunkSectionLayer.SOLID, blocks, origin, surfaces, (quad, corners, uvs, tint) -> opaque.add(corners));
         List<float[]> joined = opaque.join();
 
         int cutout = quadCount(layers.get(ChunkSectionLayer.CUTOUT));
@@ -79,9 +83,9 @@ final class SectionMesh {
         for (int quad = 0; quad < joined.size(); quad++) {
             mesh.writePosition(quad, joined.get(quad));
         }
-        read(layers.get(ChunkSectionLayer.CUTOUT), ChunkSectionLayer.CUTOUT, blocks, origin,
+        read(layers.get(ChunkSectionLayer.CUTOUT), ChunkSectionLayer.CUTOUT, blocks, origin, surfaces,
                 (quad, corners, uvs, tint) -> mesh.writeOther(quad, corners, uvs, tint, KIND_CUTOUT));
-        read(layers.get(ChunkSectionLayer.TRANSLUCENT), ChunkSectionLayer.TRANSLUCENT, blocks, origin,
+        read(layers.get(ChunkSectionLayer.TRANSLUCENT), ChunkSectionLayer.TRANSLUCENT, blocks, origin, null,
                 (quad, corners, uvs, tint) -> mesh.writeOther(cutout + quad, corners, uvs, tint, KIND_TRANSLUCENT));
         return mesh;
     }
@@ -89,6 +93,11 @@ final class SectionMesh {
     /** Gets the same arrays every time. */
     private interface QuadReader {
         void accept(int quad, float[] corners, float[] uvs, int tint);
+    }
+
+    /** Gets the solid and cutout quads with the block they belong to, whose position is relative to the section. */
+    interface SurfaceReader {
+        void accept(BlockState state, int x, int y, int z, float[] corners, float[] uvs, int tint);
     }
 
     static SectionMesh empty() {
@@ -104,7 +113,8 @@ final class SectionMesh {
      * followed by the model quads those records share. {@code MeshData.decodeQuadCentroidsFromPerFaceData} is the
      * game's own reader of the same data.
      */
-    private static void read(MeshData data, ChunkSectionLayer layer, BlockGetter blocks, BlockPos origin, QuadReader reader) {
+    private static void read(MeshData data, ChunkSectionLayer layer, BlockGetter blocks, BlockPos origin,
+            @Nullable SurfaceReader surfaces, QuadReader reader) {
         if (data == null) {
             return;
         }
@@ -151,6 +161,9 @@ final class SectionMesh {
                 uvs[corner * 2 + 1] = MemoryUtil.memGetFloat(vertex + 16);
             }
             reader.accept(quad, corners, uvs, tint);
+            if (surfaces != null) {
+                surfaces.accept(state, pos.getX() - origin.getX(), pos.getY() - origin.getY(), pos.getZ() - origin.getZ(), corners, uvs, tint);
+            }
         }
     }
 
