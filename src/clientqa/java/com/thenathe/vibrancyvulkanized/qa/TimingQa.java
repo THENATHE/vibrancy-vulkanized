@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.Util;
@@ -105,15 +106,18 @@ public final class TimingQa implements FabricClientGameTest {
                 HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibrancy_vulkanized_clientqa", "timing"), TimingQa::drawPanel);
             });
 
-            inWorld(true, () -> {
-                warmUp();
-                fewLights();
-                measureAll("A few lights");
-                manyLights();
-                measureAll("81 lights");
-                entities();
-                measureAll("Entities by day");
-            });
+            if (!Boolean.getBoolean("vibrancy.qa.terrainOnly")) {
+                inWorld(true, () -> {
+                    warmUp();
+                    fewLights();
+                    measureAll("A few lights");
+                    manyLights();
+                    measureAll("81 lights");
+                    entities();
+                    measureAll("Entities by day");
+                });
+            }
+
             inWorld(false, () -> {
                 terrain();
                 measureAll("Generated terrain by day");
@@ -218,7 +222,9 @@ public final class TimingQa implements FabricClientGameTest {
 
     private void terrain() {
         command("time set 2500");
-        command("execute as @a at @s positioned over motion_blocking run tp @s ~ ~10 ~ 30 18");
+        // players start at a random place near this one, and what is in view decides the time
+        BlockPos start = game.getServer().computeOnServer(server -> server.getRespawnData().pos());
+        command("execute positioned %d 0 %d positioned over motion_blocking run tp @a ~ ~10 ~ 30 18".formatted(start.getX(), start.getZ()));
         context.waitTicks(40);
         waitForTerrain();
 

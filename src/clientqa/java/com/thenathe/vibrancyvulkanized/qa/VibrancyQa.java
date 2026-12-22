@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -808,7 +809,7 @@ public final class VibrancyQa implements FabricClientGameTest {
         command("fill -8 -55 8 8 -55 13 stone");
         vanillaLightPicture("vanilla-day-unchanged", true, false);
         vanillaLightPicture("vanilla-day-smooth", true, true);
-        int block = context.computeOnClient(client -> client.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, new net.minecraft.core.BlockPos(3, -60, 6)));
+        int block = context.computeOnClient(client -> client.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, new BlockPos(3, -60, 6)));
         check("the light level itself is unchanged", block == 14, block);
 
         context.runOnClient(client -> {
@@ -1096,7 +1097,9 @@ public final class VibrancyQa implements FabricClientGameTest {
     /** One view of generated land with all that changes how terrain is drawn, for runs with other mods that do so too. */
     private void beside() {
         command("time set 3000");
-        command("execute as @a at @s positioned over motion_blocking run tp @s ~ ~10 ~ 30 18");
+        // players start at a random place near this one
+        BlockPos start = game.getServer().computeOnServer(server -> server.getRespawnData().pos());
+        command("execute positioned %d 0 %d positioned over motion_blocking run tp @a ~ ~10 ~ 30 18".formatted(start.getX(), start.getZ()));
         context.waitTicks(40);
         game.getConnection().waitForChunksRender();
 
@@ -1127,7 +1130,7 @@ public final class VibrancyQa implements FabricClientGameTest {
 
         openConfigScreen();
         picture("config");
-        context.getInput().setCursorPos(context.computeOnClient(client -> client.getWindow().getScreenWidth() / 2.0), 200);
+        context.getInput().setCursorPos(context.computeOnClient(client -> client.getWindow().getScreenWidth() / 2.0), 315);
         context.waitTicks(20);
         picture("config-tooltip");
         context.clickScreenButton("gui.done");
