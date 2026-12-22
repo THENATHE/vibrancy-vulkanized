@@ -71,7 +71,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Subtle Lights")
         displayer.addToGroup(group, "- Updated (this frame): ${SubtleLightStorage.updated} (avg. ${average(subtleSections.map { it.numUpdates })})")
-        displayer.addToGroup(group, "- Rendered: ${SubtleLightStorage.rendered}/${subtleSections.size} (${SubtleLightAtlas.pageCount} page(s))")
+        displayer.addToGroup(group, "- Rendered: ${SubtleLightStorage.rendered}/${subtleSections.size} (${SubtleLightAtlas.getPageCount()} page(s))")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Sky Light")
 

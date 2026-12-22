@@ -374,21 +374,21 @@ internal class SurfaceTracer(private val memory: DeviceMemory) : AutoCloseable {
             check(LightPipelines.use(pass, pipeline)) { "the graphics driver rejected the shader ${pipeline.location}" }
 
             val sun = sources.sun
-            PushConstants.begin()
+            val constants = PushConstants.begin()
 
             if (jobs === replaced || jobs === faded) {
-                PushConstants
+                constants
                     .longs(litSections, 0L)
                     .longs(addresses.getValue(jobs), 0L)
                     .vec4(tableOrigin(origin.x), tableOrigin(origin.y), tableOrigin(origin.z), 0f)
             } else {
-                PushConstants
+                constants
                     .longs(structures.sceneAddress(), structures.sectionTableAddress())
                     .longs(addresses.getValue(jobs), lampBuffer.address)
                     .vec4(sun?.x ?: 0f, sun?.y ?: 1f, sun?.z ?: 0f, 0f)
             }
 
-            PushConstants.vec4(sun?.red ?: 0f, sun?.green ?: 0f, sun?.blue ?: 0f, sources.glowBrightness).push(pass)
+            constants.vec4(sun?.red ?: 0f, sun?.green ?: 0f, sun?.blue ?: 0f, sources.glowBrightness).push(pass)
             pass.draw(jobs.count * 6, 1, 0, 0)
         }
 
