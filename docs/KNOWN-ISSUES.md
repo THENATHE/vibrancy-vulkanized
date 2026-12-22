@@ -17,6 +17,7 @@ What it takes to have both effects with LiteLights:
 ## Everywhere
 
 - Ray traced global illumination can take long to settle, see the end of [changes/performance-sweep.md](changes/performance-sweep.md).
+- Turning Global Illumination off while Smooth vanilla light stays on can leave the smooth light very slightly different for a moment (3 of 255 in one of several test runs). Not reproduced on demand.
 - With the validation layer on and improved transparency in use, the game stops in a render pass of its own. This only concerns development.
 - `uk_ua.json` has 13 of 111 texts. The rest are shown in English.
 - Only tried on Linux, with Vulkan on a Radeon RX 9070 XT with Mesa. OpenGL was mostly run on a software renderer and only a little on that card.

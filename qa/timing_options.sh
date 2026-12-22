@@ -1,4 +1,4 @@
-# What timing.sh and desktop_timing_once.sh both start the client with.
+# What timing.sh starts the client with.
 timing_options=(
     --size 1920x1080 --max-fps 260
     --setting rayTracing.enabled=true --setting 'globalIllumination.mode="ray_traced"'
