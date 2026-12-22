@@ -13,15 +13,15 @@ object HardwareRayTracing {
         }
 
         val reason = RayTracing.unavailableReason()
-        return if (reason == null || RayTracing.needsRestart) null else Component.translatable("config.vibrancy.unavailable.ray_tracing", reason)
+        return if (reason == null || RayTracing.getNeedsRestart()) null else Component.translatable("config.vibrancy.unavailable.ray_tracing", reason)
     }
 
     /** Why it doesn't work at the moment although it can be turned on. */
     fun notice(): Component? {
-        val failure = RayTracing.failure
+        val failure = RayTracing.getFailure()
 
         return when {
-            RayTracing.needsRestart -> Component.translatable("config.vibrancy.rayTracing.enabled.restart")
+            RayTracing.getNeedsRestart() -> Component.translatable("config.vibrancy.rayTracing.enabled.restart")
             failure != null -> Component.translatable("config.vibrancy.rayTracing.enabled.failed", failure)
             else -> null
         }

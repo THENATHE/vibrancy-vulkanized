@@ -525,7 +525,7 @@ public final class AmbientQa implements FabricClientGameTest {
         byte[] on = still("failure-on");
         set(VanillaLightMode.UNCHANGED, GlobalIllumination.RAY_TRACED);
         still("failure-before");
-        context.runOnClient(client -> RayTracing.INSTANCE.fail(new IllegalStateException("a failure made by the test")));
+        context.runOnClient(client -> RayTracing.fail(new IllegalStateException("a failure made by the test")));
         check("a failure leaves the light of On", Arrays.equals(on, still("failure-after")), "pictures differ");
         check("a failure is reported", RayTracing.getFailure() != null, "");
         set(VanillaLightMode.UNCHANGED, GlobalIllumination.ON);
