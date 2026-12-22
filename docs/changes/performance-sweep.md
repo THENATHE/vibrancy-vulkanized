@@ -39,23 +39,24 @@ None.
 
 ### Measured
 
-Timing scenario on Vulkan, Radeon RX 9070 XT, Ryzen 7 5800X3D, on a virtual display. One run of the old build and one of the new build, one after the other. Other test clients ran on the same machine during part of the session, so small differences mean nothing. "Processor" and "Memory" are what the mod itself uses and allocates per frame. "Graphics" is the main pass, with the preparation before it in brackets.
+Timing scenario on Vulkan, Radeon RX 9070 XT, Ryzen 7 5800X3D, on a virtual display. The old build (`50fa5725`) and the new one took turns, three runs each and four in the terrain scene. The table has the mean. "Processor" is what the mod itself uses per frame, "Graphics" is the main pass, with its range.
 
-| Scene | Settings | Processor, ms | Memory, KB | Graphics, ms |
-|---|---|---|---|---|
-| Few lights | Defaults | 0.046 → 0.046 | 9.4 → 6.0 | 0.30 (0.30) → 0.30 (0.30) |
-| | Everything on | 0.124 → 0.124 | 12.0 → 8.5 | 0.81 (0.81) → 0.81 (0.81) |
-| 81 lights | Defaults | 0.295 → 0.290 | 64.1 → 27.8 | 1.22 (1.22) → 1.21 (1.22) |
-| | Everything on | 0.415 → 0.412 | 69.2 → 32.9 | 1.55 (1.56) → 1.72 (1.72) |
-| Entities | Defaults | **2.484 → 0.853** | **528.6 → 134.2** | 0.70 (0.84) → 0.69 (0.84) |
-| | Everything on | **2.843 → 0.952** | **558.6 → 139.5** | 1.56 (1.71) → 1.54 (1.69) |
-| Terrain | Defaults | 0.667 → 0.639 | 180.2 → 123.8 | 0.53 (0.61) → 0.67 (0.74) |
-| | Everything on | 1.093 → 0.793 | 196.8 → 129.1 | 1.43 (2.19) → 1.88 (1.95) |
+| Scene | Settings | Processor, ms | Graphics, ms | Range, old | Range, new |
+|---|---|---|---|---|---|
+| Few lights | Defaults | 0.042 → 0.046 | 0.295 → 0.297 | 0.294 to 0.295 | 0.297 to 0.298 |
+| | Everything on | 0.101 → 0.105 | 0.802 → 0.802 | 0.797 to 0.805 | 0.800 to 0.804 |
+| 81 lights | Defaults | 0.272 → 0.237 | 1.230 → 1.231 | 1.226 to 1.233 | 1.228 to 1.235 |
+| | Everything on | 0.355 → 0.339 | 1.981 → 1.937 | 1.845 to 2.176 | 1.750 to 2.143 |
+| Entities | Defaults | **2.505 → 0.704** | 0.700 → 0.693 | 0.697 to 0.706 | 0.690 to 0.698 |
+| | Everything on | **2.892 → 0.871** | 1.570 → 1.548 | 1.564 to 1.575 | 1.541 to 1.552 |
+| Terrain | Defaults | 0.583 → 0.457 | 0.604 → 0.608 | 0.600 to 0.609 | 0.601 to 0.619 |
+| | Everything on | 0.787 → 0.711 | 1.776 → 1.774 | 1.751 to 1.786 | 1.701 to 1.818 |
 
-- With entities, the mod takes about a third of the processor time it did. The whole frame went from 5.01 to 3.77 ms at defaults.
-- With few lights, 81 lights and terrain at defaults, processor time did not change by more than the noise. Only memory went down.
-- The old build's row for terrain with everything on was still settling when it was measured. Do not read its processor time as a gain.
-- **Graphics time in the terrain scene was higher in the new run** (0.53 to 0.67 ms at defaults), and so was 81 lights with everything on (1.55 to 1.72 ms). The cause was not looked into. In terrain, an earlier run of the old build had 0.60 ms and one of a nearly finished new build 0.58 ms, so runs of that scene differ by about as much. A slowdown there is not ruled out.
+- With entities, the mod takes less than a third of the processor time it did.
+- **Graphics time did not change.** The first comparison, one run each, had shown 0.53 → 0.67 ms for terrain at defaults and 1.43 → 1.88 ms with everything on. Its scene was not the same in both runs: a player starts at a random place near the world's spawn, so other land was in view, and between 7 and 10 lights. One run even stood in a ravine. The scenario now always starts at the spawn itself.
+- With 81 lights and everything on, runs of the same build differ by up to 0.4 ms. The 1.55 → 1.72 ms of the first comparison is within that.
+- Another project's test client ran during part of the first two rounds in the flat scenes. The third round and all terrain runs had the machine to themselves.
+- Memory, from the first comparison: 528.6 → 134.2 KB per frame with entities at defaults, 64.1 → 27.8 KB with 81 lights.
 
 ### Effect on the picture
 
@@ -66,7 +67,9 @@ The scenario `mobs`, old build against new build, at 12 combinations of time, br
 | Vulkan | Identical | At most 2 of 255 | At most 2 of 255 |
 | OpenGL | Identical | At most 6 of 255, 1 pixel above 2 | At most 24 of 255, 20 pixels above 2 |
 
-- The 24 is a single pixel on a chicken. The rest are pixels along shadow edges, up to 5 darker, and the same in every run of the new build. Reading from a row of a larger texture probably rounds differently there. That was not proven.
+- The OpenGL row is from the software renderer (llvmpipe), which the virtual display uses. The 24 is a single pixel on a chicken. The rest are pixels along shadow edges, up to 5 darker. With OpenGL on the graphics card, 2 pixels differ by more than 2.
+- **They come from rounding while the maps are drawn, not from where they are read.** A build that only moves every light's row further down, with all else equal, changes 6 to 8 pixels in the same way, by up to 34. Runs with the same row don't differ. The software renderer rounds edges and depth by their position in the texture, and a shadow map pixel that flips covers several on screen.
+- Reading was made exact as well: the row is now only added to whole pixels, so the blend between them keeps all its digits (`shadow_map.glsl`). That took one of the 2 pixels on the graphics card away and none on the software renderer.
 - On OpenGL, chickens are not always frozen in the same pose, so most pairs of runs differ in their outlines, two runs of the old build as well (up to 218). The table uses a pair with the same poses.
 - `master-off` differs in about 50 pixels between runs, two runs of the old build included. The checks for "off is identical to no mod" are made within a run and passed.
 
@@ -85,10 +88,13 @@ The scenario `mobs`, old build against new build, at 12 combinations of time, br
 
 `mobs` was also started with the validation layer. It stopped at the game's improved transparency, with an error in the game's own `LevelRenderer.executeOit`. `rt` leaves that part out for the same reason. The pictures before it, with entity shadows and light, gave no messages.
 
+These are from the sweep itself. The runs after the bug sweep was merged are in [bug-sweep.md](bug-sweep.md).
+
 Not tested: other graphics cards, the single and indirect draw forms, large numbers of entities from other mods.
 
 ## Known risks
 
-- Entity shadows of all lights need a texture as high as 144 times the number of lights with entities. The setting for that number goes up to 100 (24 by default), which is 14,400 pixels. On a device with a lower limit, the lights past it have no entity shadows. Only up to 24 lights at once were tried in the game; growing past 64 is covered by a unit test.
-- The texture does not shrink until the game is closed.
+- Entity shadows of all lights need a texture as high as 144 times the number of lights with entities. The setting for that number goes up to 100 (24 by default), which is 14,400 pixels. On a device with a lower limit, the lights past it have no entity shadows. Up to 100 were tried in the game (scenario `crowd`).
+- The texture does not shrink while a world is open. It is freed when the world is left and when the mod or lights with shadows are turned off.
 - Entity ids depend on a field added to `EntityRenderState`. Render states made by other mods without an entity have no id, and are treated as before.
+- Found while measuring, in both builds: ray traced global illumination can settle very slowly. The number of rays per frame follows from the time a ray took before (`RayPace.kt`). With few rays that is mostly the fixed cost of a pass, which makes rays look slow and keeps their number at its minimum of 20,000. In the terrain scene with everything on, 2 of 4 runs of the old build and all 4 of the new one were still at work when they were measured. That code did not change. Shorter frames give rays less time, though, so the faster build may get there more easily. Not fixed.

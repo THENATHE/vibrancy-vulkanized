@@ -44,6 +44,7 @@ Settings are saved in `config/vibrancy_vulkanized.json`. Block light files from 
 ## Compatibility
 
 - **Iris** is not compatible, and the game will not start with both.
+- **LiteLights** works, but Smooth vanilla light and Global Illumination are not available with it for now. See [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md).
 - **Mod Menu** is optional.
 
 ### Planned, not built

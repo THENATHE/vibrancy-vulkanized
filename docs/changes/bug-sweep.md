@@ -3,7 +3,7 @@
 A read through all of the mod's code, shaders and data, looking for crashes, threading faults, leaks, stale state and settings that don't do what they say. Nothing here adds a feature. With default settings, the game's own textures and no fault in play, the picture is the same as before.
 
 - Fork base: `50fa5725`
-- Fork commits: `e08ed5af`..`2ef57cd6`
+- Fork commits: `e08ed5af`..`2ef57cd6`, merged after the performance sweep in `aad7d0bc`, with more fixes up to `a2ede8f8`
 
 ## Fixed
 
@@ -22,27 +22,27 @@ A read through all of the mod's code, shaders and data, looking for crashes, thr
 | Low | For a moment the light volume could count as finished with work left. Only tests and the debug screen look at that | The flag was reset before the task was added | `AmbientWorker.submit` | By reading |
 | Low | Light on translucent blocks at the edge of a boat could be wrong on strict drivers | `subtle_light/render.fsh` took derivatives after a `discard`, where they are undefined | They are taken first | Compiles, no difference seen on the test card |
 
+### After the merge
+
+| Severity | Symptom | Cause | Fix | Verified |
+|---|---|---|---|---|
+| High | With LiteLights installed, the game crashed as soon as a world was shown | LiteLights ends the frame's render pass before translucent surfaces and starts another. Fabric's events still hand out the first one, and light was drawn with it | `Vibrancy.beginTranslucent`, `LevelRendererMixin.java`: translucent surfaces are lit with the pass the game itself draws them with | `beside` with LiteLights 1.3.8, crashed before |
+| High | With LiteLights, Smooth vanilla light or Global Illumination took its shadows and water away | Both replaced its terrain shader with a changed copy of Sodium's | `TerrainShader.kt`: they are off while another mod's shader is in use, see [KNOWN-ISSUES.md](../KNOWN-ISSUES.md) | `beside`, `TerrainShaderTest` |
+| Medium | On a device that rejects one of the shaders, it was compiled again for every draw that wanted it | The game only remembers successes | `LightPipelines.use` returns at once for a pipeline that failed. It is tried again after shaders were reloaded | `rt-rejected` |
+| Medium | If only the ray query pipeline for entities was rejected, entities got no light from ray traced lights | Terrain fell back to shadow maps in that case, entities didn't | `BlockLightRenderer.giveUpRays`, used by both | `rt-rejected` |
+| Medium | A model or renderer of another mod that throws when it is drawn a second time stopped the game | Its code runs inside `EntityGeometry` and `SurfaceAtlas` | `Offenders.kt`: it is left out from then on, with one line in the log. It casts no shadows and gets no light from this mod. Tried again after resources were reloaded | `offenders`, `OffendersTest` |
+| Low | Sliders that can't be used had no text | The text was set past the method that also sets the one for that state | `SettingsList.kt` | Seen in `beside` |
+
 ## Limits that were marked as open
 
 | Where | Now |
 |---|---|
 | `sky_shadow_term.glsl`, `block_light_surface.glsl`, `shadow_map.glsl` | The constants have a reason and their effect in blocks next to them |
 | `SkyLight.kt`, brightness of End flashes | Named. The value is upstream's and was not tuned |
-| `RaytracedLight.kt`, `MAX_LIGHT_RADIUS` | Left alone, see below |
+| `RaytracedLight.kt`, `MAX_LIGHT_RADIUS` | Says why it is 16: the width of a section, so a light only reaches its own and those next to it |
 
 ## Found and not fixed
 
-In files that were being rewritten at the same time:
-
-| Where | Fault | Proposal |
-|---|---|---|
-| `LightPipelines.use` | A pipeline that a driver rejects is compiled again for every draw that wants it, as the game only remembers successes. That would stutter badly on such a device | Return at once for pipelines in `failed`, and empty that set after shaders were reloaded |
-| `RaytracedLight.renderDynamic` | If only the ray query pipeline for entities is rejected, entities get no light from ray traced lights. Terrain falls back to shadow maps in that case | Call `RayTracing.fail` as `BlockLightRenderer.render` does |
-| `RaytracedLight.MAX_LIGHT_RADIUS` | Marked with a TODO without saying what is open | Say that it is the reach the search for entities and chunks is made for |
-
-Elsewhere:
-
-- Models of other mods are asked for their quads in `SurfaceAtlas`, and entities are submitted a second time in `EntityGeometry.build`. One that throws there stops the game. No mod that does was found.
 - The copied transmission sprite shares its image with the original, and both make mipmaps from it on worker threads. Only the colour of fully transparent pixels can be written twice, and closing an image twice is harmless.
 - `uk_ua.json` has 13 of 111 texts. The rest are shown in English.
 
@@ -59,18 +59,26 @@ Elsewhere:
 
 All on a Radeon RX 9070 XT with Mesa 26.3.2 on Linux. Other graphics cards and systems were only considered by reading.
 
-- 121 unit tests pass. Two of the new ones for `SubtleLightStorage` fail with the code from before.
-- 167 shader variants (334 stages) compile with glslangValidator and glslc and pass spirv-val, with both depth ranges.
+- 132 unit tests pass. Two of the new ones for `SubtleLightStorage` fail with the code from before.
+- 167 shader variants (334 stages) compile with glslangValidator and glslc and pass spirv-val, with both depth ranges. This was before the merge.
 
-| Scenario | Options | Result |
+After the merge with the performance sweep and with all fixes above:
+
+| Scenario | Options | Checks passed |
 |---|---|---|
-| `master-off` | Vulkan, Vulkan with `rayTracing.enabled=true`, OpenGL | Passed |
-| `all` | Vulkan, OpenGL | Passed |
-| `settings` | `--pack qa/legacy_pack --pack resource_packs/glowing_ores` | Passed |
-| `shading`, `ambient` | | Passed |
-| `ambient-traced` | `globalIllumination.mode="ray_traced"` | Passed |
-| `rt` | `rayTracing.enabled=true` | Passed |
-| `rt` | The same with the validation layer and `--prop skipImprovedTransparency=true` | Passed, no messages |
-| `lifetime` | Without and with the validation layer | Passed, no messages. The build from before fails six of its checks |
+| `master-off` | Vulkan, OpenGL | 32 of 32 on each |
+| `all` | Vulkan, OpenGL | 22 of 22 on each |
+| `all` | Vulkan with Lithium 0.27.1, FerriteCore 9.0.0 and ScalableLux 0.3.0-alpha.0.10 | 22 of 22 |
+| `settings` | OpenGL, `--pack qa/legacy_pack --pack resource_packs/glowing_ores` | 14 of 14 |
+| `shading` | | 25 of 25 |
+| `ambient` | | 21 of 21 |
+| `ambient-traced` | `globalIllumination.mode="ray_traced"` | 33 of 33 |
+| `rt` | `rayTracing.enabled=true`, without and with the validation layer | 41 of 41 on each, no messages |
+| `rt-rejected` | `rayTracing.enabled=true`, `--pack qa/broken_entity_rays` | 8 of 8 |
+| `lifetime` | Without and with the validation layer | 11 of 11 on each, no messages |
+| `mobs` | Vulkan, against the build from before both sweeps | At most 2 of 255 apart, identical with the mod off |
+| `crowd` | 100 lights, with entity shadows for up to 24, 64, 65 and 100 of them | 6 of 6. More lights only add shadows |
+| `offenders` | A pig renderer that throws the second time | 6 of 6 |
+| `beside` | LiteLights 1.3.8 | 6 of 6 |
 
-`rt` needs `--setting rayTracing.enabled=true`, or it stops with "ray tracing never settled: off". With the validation layer and without `skipImprovedTransparency` the game crashes in a render pass of its own, as described in [RT-DESIGN.md](../RT-DESIGN.md).
+`rt` needs `--setting rayTracing.enabled=true`, or it stops with "ray tracing never settled: off". The validation layer also needs `--prop skipImprovedTransparency=true`, as the game crashes in a render pass of its own without it. See [RT-DESIGN.md](../RT-DESIGN.md).
