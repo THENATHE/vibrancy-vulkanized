@@ -8,15 +8,19 @@ mod and the QA driver.
 
 The client starts its own Xvfb on a free display (:120 and up) with an environment that has no Wayland variables,
 X11 forced for SDL and GLFW, and a private empty XDG_RUNTIME_DIR, so no window can open on the desktop session.
+Xvfb only offers software OpenGL. With --gpu-display the display is a headless gamescope instead, which draws nothing on the
+desktop either and gives OpenGL the real GPU.
 The first check after launch reads /proc/<pid>/environ to confirm it. Results go to qa/runs/<label>: console.log,
 qa-result.json, run-summary.json and screenshots/.
 """
 import argparse
+import atexit
 import hashlib
 import json
 import os
 import shutil
 import subprocess
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -43,6 +47,8 @@ parser.add_argument("--username", default="VibrancyTester")
 parser.add_argument("--extra-jar", action="append", default=[])
 parser.add_argument("--kotlin-jar", help="a Fabric Language Kotlin jar in place of the one built against")
 parser.add_argument("--prop", action="append", default=[])
+parser.add_argument("--gpu-display", action="store_true", help="headless gamescope in place of Xvfb, for OpenGL on the GPU")
+parser.add_argument("--env", action="append", default=[], help="KEY=VALUE for the client, such as Mesa overrides")
 parser.add_argument("--game", default="26.4", help="the game version to run, from the launcher's files")
 args = parser.parse_args()
 
@@ -84,7 +90,7 @@ for mod in mods:
     shutil.copy2(mod, game / "mods" / mod.name)
 options = (f"guiScale:2\npauseOnLostFocus:false\nrenderDistance:{args.distance}\n"
            f"simulationDistance:5\nmaxFps:{args.max_fps}\nonboardAccessibility:false\nrenderClouds:\"false\"\nfov:0.0\n"
-           "skipMultiplayerWarning:true\njoinedFirstServer:true\ntutorialStep:none\n")
+           "enableVsync:false\ninactivityFpsLimit:\"minimized\"\nskipMultiplayerWarning:true\njoinedFirstServer:true\ntutorialStep:none\n")
 (game / "options.txt").write_text(options)
 for stale in ("qa-result.json", "run-summary.json"):
     (game / stale).unlink(missing_ok=True)
@@ -154,22 +160,51 @@ def client_environment(display):
         env["VK_ADD_LAYER_PATH"] = args.layer_path
     if args.validation:
         env["VK_LAYER_VALIDATE_SYNC"] = "1"
+    for entry in args.env:
+        key, value = entry.split("=", 1)
+        if key in FORBIDDEN or key.startswith("WAYLAND"):
+            raise SystemExit(f"{key} could reach the desktop session")
+        env[key] = value
     return env
 
 
-display = free_display()
-xvfb = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1920x1080x24", "-nolisten", "tcp"],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-for _ in range(100):
-    if Path(f"/tmp/.X11-unix/X{display}").exists():
-        break
-    time.sleep(0.1)
-else:
-    xvfb.terminate()
+def start_xvfb():
+    display = free_display()
+    server = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1920x1080x24", "-nolisten", "tcp"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if Path(f"/tmp/.X11-unix/X{display}").exists():
+            return server, display
+        time.sleep(0.1)
+    server.terminate()
     raise SystemExit(f"Xvfb :{display} didn't start")
+
+
+def start_gamescope():
+    """Starts gamescope without an output or a parent session. Its child only reports the X display it was given."""
+    # socket paths are limited to 108 bytes, too short for a folder under qa/runs
+    runtime = Path(tempfile.mkdtemp(prefix="vibrancy-qa-"))
+    atexit.register(shutil.rmtree, runtime, ignore_errors=True)
+    env = {key: value for key, value in os.environ.items()
+           if key not in FORBIDDEN + ("DISPLAY", "XAUTHORITY") and not key.startswith("QT_WAYLAND")}
+    env["XDG_RUNTIME_DIR"] = str(runtime)
+    env["XDG_SESSION_TYPE"] = "x11"
+    report = runtime / "display"
+    server = subprocess.Popen(["gamescope", "--backend", "headless", "-W", "1280", "-H", "720", "--",
+                               "sh", "-c", 'echo "$DISPLAY" > "$0"; exec sleep infinity', str(report)],
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if report.exists() and report.read_text().strip():
+            return server, int(report.read_text().strip().lstrip(":"))
+        time.sleep(0.1)
+    server.terminate()
+    raise SystemExit("gamescope didn't start")
+
+
+display_server, display = start_gamescope() if args.gpu_display else start_xvfb()
 env = client_environment(display)
 if any(key in env for key in FORBIDDEN) or env["DISPLAY"] != f":{display}" or any(Path(env["XDG_RUNTIME_DIR"]).iterdir()):
-    xvfb.terminate()
+    display_server.terminate()
     raise SystemExit("refusing to launch: the client environment could reach the desktop session")
 
 environ_check = {}
@@ -196,8 +231,8 @@ try:
             client.kill()
             outcome = client.wait()
 finally:
-    xvfb.terminate()
-    xvfb.wait(timeout=30)
+    display_server.terminate()
+    display_server.wait(timeout=30)
 
 summary = {"label": args.label, "scenario": args.scenario, "api": args.api, "display": f":{display}",
            "username": args.username, "exit": outcome, "environCheck": environ_check,

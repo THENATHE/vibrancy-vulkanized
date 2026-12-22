@@ -10,10 +10,14 @@ import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.typho.vibrancy.SkyLight;
+import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.storage.RaytracedLight;
 import net.typho.vibrancy.storage.SubtleLightStorage;
 import net.typho.vibrancy.util.ShadowMap;
+import org.joml.Matrix4f;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -56,7 +60,7 @@ public final class VibrancyQa implements FabricClientGameTest {
             command("gamerule spawn_mobs false");
             command("gamerule random_tick_speed 0");
             command("gamemode spectator @a");
-        command("gamerule send_command_feedback false");
+            command("gamerule send_command_feedback false");
             command("kill @e[type=!player]");
 
             if (scenario.equals("bench")) {
@@ -72,6 +76,7 @@ public final class VibrancyQa implements FabricClientGameTest {
                 sky();
                 endFlash();
                 reload();
+                debugScreen();
             }
 
             game.close();
@@ -310,6 +315,8 @@ public final class VibrancyQa implements FabricClientGameTest {
             measure("all " + round, () -> VibrancySettings.enabled = true);
             measure("block lights only " + round, () -> VibrancySettings.skyLightEnabled = false);
             VibrancySettings.skyLightEnabled = true;
+            measure("all, sky map drawn every frame " + round, () -> redrawSkyMap = true);
+            redrawSkyMap = false;
         }
 
         picture("bench");
@@ -325,9 +332,44 @@ public final class VibrancyQa implements FabricClientGameTest {
     }
 
     private static long frames;
+    private static boolean redrawSkyMap;
 
     static {
-        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.AFTER_RENDER_PASS.register(c -> frames++);
+        LevelRenderEvents.AFTER_RENDER_PASS.register(c -> {
+            frames++;
+
+            if (redrawSkyMap) {
+                forgetSkyMap();
+            }
+        });
+    }
+
+    /** Makes the terrain look unlike the last drawn, so that the comparison doesn't need a setting in the mod. */
+    private static void forgetSkyMap() {
+        try {
+            var matrix = SkyShadowMapProvider.class.getDeclaredField("drawnMatrix");
+            matrix.setAccessible(true);
+            ((Matrix4f) matrix.get(SkyLight.INSTANCE.getShadows())).zero();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The F3 entry and the preview of a light's shadow map while looking at it. */
+    private void debugScreen() {
+        blockLightsAgain();
+        command("setblock 0 -60 8 red_stained_glass");
+        command("gamemode creative @a");
+        command("tp @a 0.5 -58 3.5 0 47");
+        context.waitTicks(20);
+        context.runOnClient(client -> {
+            client.debugEntries.setStatus(Vibrancy.debugInfo, DebugScreenEntryStatus.IN_OVERLAY);
+            client.debugEntries.setOverlayVisible(true);
+        });
+        context.waitTicks(10);
+        picture("debug-screen");
+        context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
+        command("gamemode spectator @a");
     }
 
     private void clear() {
