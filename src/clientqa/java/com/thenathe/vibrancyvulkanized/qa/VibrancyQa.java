@@ -501,7 +501,12 @@ public final class VibrancyQa implements FabricClientGameTest {
             context.waitTicks(2);
         }
 
-        // the last page is greyed out, and its tooltip says why
+        // the last page is greyed out where ray tracing isn't possible, and its tooltip says why
+        for (int i = 0; i < SettingCategory.values().length - 1; i++) {
+            context.getInput().pressKey(InputConstants.KEY_RIGHT);
+        }
+
+        context.waitTicks(2);
         context.getInput().setCursorPos(context.computeOnClient(client -> client.getWindow().getScreenWidth() / 2.0), 75);
         context.waitTicks(20);
         picture("config-unavailable");

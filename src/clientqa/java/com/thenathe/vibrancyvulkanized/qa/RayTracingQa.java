@@ -24,8 +24,9 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * Compares ray traced shadows with shadow maps in the same scenes. Scenarios: rt (all of them), rt-unavailable (for
- * OpenGL and devices without support), rt-restart (started with the setting off), rt-bench (frame times of both),
- * rt-terrain (generated terrain). All but rt-restart need --setting rayTracing.enabled=true.
+ * OpenGL and devices without support), rt-restart (started with the setting off), rt-bench (frame times of both, where
+ * --prop rounds=N and --prop budget=NAME make it shorter),
+ * rt-terrain (generated terrain), rt-budget (limits for ray traced lights). All but rt-restart need --setting rayTracing.enabled=true.
  */
 public final class RayTracingQa implements FabricClientGameTest {
     private static long frames;
@@ -64,8 +65,14 @@ public final class RayTracingQa implements FabricClientGameTest {
                 case "rt-restart" -> restart();
                 case "rt-bench" -> bench();
                 case "rt-terrain" -> terrain();
+                case "rt-budget" -> budget();
+                case "rt-plants" -> {
+                    plants();
+                    compare("plants");
+                }
                 default -> {
                     scenes();
+                    budget();
                     changes();
                     toggling();
                     reload();
@@ -130,6 +137,86 @@ public final class RayTracingQa implements FabricClientGameTest {
 
         borders();
         compare("borders");
+
+        plants();
+        compare("plants");
+    }
+
+    /** Thin crossed quads, each moved a little by the game. */
+    private void plants() {
+        clear();
+        command("setblock 0 -60 6 torch");
+        String[] plants = {"short_grass", "fern", "poppy", "short_grass", "dandelion", "short_grass", "oxeye_daisy"};
+
+        for (int x = -5; x <= 5; x++) {
+            for (int z = 2; z <= 11; z++) {
+                if ((x + z * 3) % 4 == 0 && (x != 0 || z != 6)) {
+                    command("setblock %d -61 %d grass_block".formatted(x, z));
+                    command("setblock %d -60 %d %s".formatted(x, z, plants[(x + 5 + z) % plants.length]));
+                }
+            }
+        }
+
+        stand(0.5, -56.5, 0.5, 0, 38);
+    }
+
+    /** Lights beyond the limits use shadow maps beside the others, and get there without a jump. */
+    private void budget() {
+        rayTracing(true);
+        manyLights();
+        settle();
+        int visible = context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().size());
+        int limit = VibrancySettings.maxRayTracedLights;
+        int distance = VibrancySettings.rayTracedLightDistance;
+        check("the scene has more lights than the limit", visible > limit, visible);
+        check("no more than the limit are ray traced", traced() > 0 && traced() <= limit, traced());
+        picture("budget-default");
+
+        VibrancySettings.maxRayTracedLights = 400;
+        VibrancySettings.rayTracedLightDistance = 256;
+        settle();
+        check("all are ray traced with high limits", traced() == visible, traced() + "/" + visible);
+        picture("budget-all-traced");
+
+        VibrancySettings.maxRayTracedLights = 24;
+        context.waitTicks(4);
+        check("lights change over time", context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
+                .anyMatch(light -> light.getTracedShare() > 0 && light.getTracedShare() < 1)), "");
+        check("none is dark meanwhile", BlockLightRenderer.INSTANCE.getRendered() == visible, BlockLightRenderer.INSTANCE.getRendered());
+        picture("budget-changing");
+        settle();
+        check("the limit is kept", traced() > 0 && traced() <= 24, traced());
+        check("all lights are drawn", BlockLightRenderer.INSTANCE.getRendered() == visible, BlockLightRenderer.INSTANCE.getRendered());
+        picture("budget-24-lights");
+
+        VibrancySettings.maxRayTracedLights = 400;
+        VibrancySettings.rayTracedLightDistance = 24;
+        settle();
+        check("the distance is kept", traced() > 0 && context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
+                .allMatch(light -> BlockLightRenderer.INSTANCE.isTraced(light) == (light.distanceSquared <= 24 * 24))), traced());
+        picture("budget-24-blocks");
+        rayTracing(false);
+        picture("budget-maps");
+        VibrancySettings.maxRayTracedLights = limit;
+        VibrancySettings.rayTracedLightDistance = distance;
+        rayTracing(true);
+
+        context.getInput().pressKey(InputConstants.KEY_F7);
+        context.waitForScreen(VibrancyConfigScreen.class);
+        context.getInput().pressKey(InputConstants.KEY_TAB);
+
+        for (int i = 0; i < 4; i++) {
+            context.getInput().pressKey(InputConstants.KEY_RIGHT);
+        }
+
+        context.waitTicks(2);
+        picture("config-ray-tracing");
+        context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        context.waitTicks(2);
+    }
+
+    private long traced() {
+        return context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream().filter(BlockLightRenderer.INSTANCE::isTraced).count());
     }
 
     private void shapes() {
@@ -497,7 +584,11 @@ public final class RayTracingQa implements FabricClientGameTest {
         VibrancySettings.skyLightEnabled = false;
         shapes();
         rounds("three lights close up");
+        manyLights();
+        rounds("81 lights");
+    }
 
+    private void manyLights() {
         clear();
 
         for (int x = -24; x <= 24; x += 6) {
@@ -508,7 +599,26 @@ public final class RayTracingQa implements FabricClientGameTest {
         }
 
         stand(0.5, -50, -10.5, 0, 25);
-        rounds("81 lights");
+    }
+
+    /** What ray tracing is measured with. */
+    private record Budget(String name, int lights, int distance, boolean onlyEdges) {
+        void apply() {
+            VibrancySettings.maxRayTracedLights = lights;
+            VibrancySettings.rayTracedLightDistance = distance;
+            VibrancySettings.raysOnlyAtShadowEdges = onlyEdges;
+        }
+    }
+
+    private static List<Budget> budgets() {
+        int lights = VibrancySettings.maxRayTracedLights;
+        int distance = VibrancySettings.rayTracedLightDistance;
+        return List.of(
+                new Budget("no limits", 400, 256, false),
+                new Budget("default lights, all rays", lights, distance, false),
+                new Budget("no light limit, only edges", 400, 256, true),
+                new Budget("defaults", lights, distance, true),
+                new Budget("low", 8, 24, true));
     }
 
     private void rounds(String scene) {
@@ -517,24 +627,42 @@ public final class RayTracingQa implements FabricClientGameTest {
         checks.put("structure, " + scene, describe());
         rayTracing(false);
         picture(scene.replace(' ', '-') + "-maps");
+        List<Budget> budgets = budgets();
+        Budget defaults = budgets.get(3);
+        String chosen = System.getProperty("vibrancy.qa.budget", "");
 
-        for (int round = 0; round < 3; round++) {
+        for (int round = 0; round < Integer.getInteger("vibrancy.qa.rounds", 5); round++) {
             measure(scene + ", without block light " + round, () -> VibrancySettings.raytracedLightsEnabled = false);
             VibrancySettings.raytracedLightsEnabled = true;
             rayTracing(false);
             measure(scene + ", shadow maps " + round, () -> { });
             rayTracing(true);
-            measure(scene + ", ray tracing " + round, () -> { });
+
+            for (Budget budget : budgets) {
+                if (!budget.name().contains(chosen)) {
+                    continue;
+                }
+
+                budget.apply();
+                settle();
+                measure(scene + ", ray tracing with " + budget.name() + " " + round, () -> { });
+            }
+
+            defaults.apply();
         }
     }
 
     private void measure(String name, Runnable setup) {
         context.runOnClient(client -> setup.run());
         context.waitTicks(20);
-        long[] start = context.computeOnClient(client -> new long[] {System.nanoTime(), frames});
-        context.waitTicks(100);
+        long[] start = context.computeOnClient(client -> {
+            GpuTimer.start();
+            return new long[] {System.nanoTime(), frames};
+        });
+        context.waitTicks(60);
+        double pass = context.computeOnClient(client -> GpuTimer.stop());
         long[] end = context.computeOnClient(client -> new long[] {System.nanoTime(), frames});
-        checks.put("frame time, " + name, "%.3f ms (%d frames)".formatted((end[0] - start[0]) / 1e6 / (end[1] - start[1]), end[1] - start[1]));
+        checks.put("frame time, " + name, "%.3f ms, render pass %.3f ms (%d frames)".formatted((end[0] - start[0]) / 1e6 / (end[1] - start[1]), pass, end[1] - start[1]));
     }
 
     /** The same picture with both, at normal and at four times the strength. */
@@ -545,6 +673,18 @@ public final class RayTracingQa implements FabricClientGameTest {
             context.runOnClient(client -> VibrancySettings.raytracedLightBrightness = 4);
             context.waitTicks(2);
             picture(name + (on ? "-strong-traced" : "-strong-maps"));
+
+            if (on) {
+                VibrancySettings.raysOnlyAtShadowEdges = false;
+                context.waitTicks(2);
+                picture(name + "-strong-every-ray");
+                // how much moving textures and flickering differ by on their own
+                context.waitTicks(2);
+                picture(name + "-strong-every-ray-again");
+                VibrancySettings.raysOnlyAtShadowEdges = true;
+                settle();
+            }
+
             context.runOnClient(client -> VibrancySettings.raytracedLightBrightness = 1);
         }
     }
@@ -563,6 +703,10 @@ public final class RayTracingQa implements FabricClientGameTest {
 
         if (VibrancySettings.hardwareRayTracing) {
             context.waitFor(client -> RayTracing.isSettled(), 600);
+            context.waitTicks(3);
+            // lights change between shadow maps and rays over half a second
+            context.waitFor(client -> BlockLightRenderer.INSTANCE.getVisible().stream()
+                    .allMatch(light -> light.getTracedShare() == null || light.getTracedShare() == 0 || light.getTracedShare() == 1), 100);
         }
 
         context.waitTicks(3);

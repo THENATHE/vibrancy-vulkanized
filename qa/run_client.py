@@ -38,6 +38,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("label")
 parser.add_argument("scenario")
 parser.add_argument("--mod-jar", default=str(PROJECT / f"build/libs/vibrancy-vulkanized-{VERSION}.jar"))
+parser.add_argument("--qa-jar", default=str(PROJECT / "build/qa/vibrancy-vulkanized-clientqa-1.jar"), help="the test driver, for comparing with an older build")
 parser.add_argument("--api", default="vulkan", choices=("vulkan", "opengl"))
 parser.add_argument("--validation", action="store_true", help="core and synchronisation checks; needs the Khronos layer")
 parser.add_argument("--layer-path", help="folder with VkLayer_khronos_validation.json, when it isn't installed")
@@ -83,7 +84,7 @@ for folder in ("config", "saves", "screenshots", "mods", "resourcepacks", "qa-ou
         shutil.rmtree(game / folder)
 (game / "mods").mkdir(parents=True)
 kotlin = Path(args.kotlin_jar) if args.kotlin_jar else artifact("maven.modrinth", "fabric-language-kotlin", "1.13.12+kotlin.2.4.0")
-mods = [PROJECT / "build/qa/vibrancy-vulkanized-clientqa-1.jar",
+mods = [Path(args.qa_jar),
         artifact("net.fabricmc.fabric-api", "fabric-api", "0.169.2+26.4"),
         artifact("net.fabricmc.fabric-api", "fabric-client-gametest-api-v1", "6.0.25+fae1020b72"),
         kotlin,
