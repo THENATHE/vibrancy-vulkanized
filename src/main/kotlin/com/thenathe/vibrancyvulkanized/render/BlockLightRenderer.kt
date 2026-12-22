@@ -36,6 +36,9 @@ object BlockLightRenderer {
             field = value
         }
 
+    private var frameCount = 0L
+    private var lastFrameTime = 0L
+
     /** The lights on screen that are drawn, sorted by distance. */
     var visible: List<RaytracedLight> = listOf()
         private set
@@ -79,15 +82,25 @@ object BlockLightRenderer {
             }
         }
 
-        visible = lights.asSequence()
-            .filter { !it.collectDirty && !it.isCulled(frame.viewport) }
-            .take(VibrancySettings.maxRaytracedLights)
-            .toList()
+        val onScreen = lights.filter { !it.collectDirty && !it.isCulled(frame.viewport) }
+        visible = onScreen.take(VibrancySettings.maxRaytracedLights)
+        updateLimitFades(onScreen.size)
         visible.forEach { it.prepareDraws() }
 
         noMaterial
         shadows.update(lights, visible, frame)
         EntityShadowMaps.update(visible, frame)
+    }
+
+    private fun updateLimitFades(count: Int) {
+        val now = System.nanoTime()
+        val seconds = (now - lastFrameTime) / 1e9f
+        lastFrameTime = now
+        frameCount++
+
+        visible.forEachIndexed { rank, light ->
+            light.updateLimitFade(LightLimit.target(rank, count, VibrancySettings.maxRaytracedLights), frameCount, seconds)
+        }
     }
 
     /** Whether an entity in [box] could be lit or cast a shadow, going by the lights of the last frame. */

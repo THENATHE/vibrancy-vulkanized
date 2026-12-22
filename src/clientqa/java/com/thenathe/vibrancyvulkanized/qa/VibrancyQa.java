@@ -2,6 +2,7 @@ package com.thenathe.vibrancyvulkanized.qa;
 
 import com.google.gson.GsonBuilder;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.thenathe.vibrancyvulkanized.VanillaLightMode;
 import com.thenathe.vibrancyvulkanized.VibrancySettings;
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer;
 import com.thenathe.vibrancyvulkanized.render.DrawMode;
@@ -10,8 +11,10 @@ import com.thenathe.vibrancyvulkanized.render.SkyShadowMapProvider;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
+import net.minecraft.client.renderer.GameRenderer;
 import net.typho.vibrancy.SkyLight;
 import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.storage.RaytracedLight;
@@ -74,6 +77,11 @@ public final class VibrancyQa implements FabricClientGameTest {
                 improvedTransparency(false);
                 noon();
                 fog();
+            } else if (scenario.equals("details")) {
+                details();
+                lightLimit();
+            } else if (scenario.equals("vanilla-light")) {
+                vanillaLight();
             } else {
                 blockLights();
                 tint();
@@ -327,6 +335,31 @@ public final class VibrancyQa implements FabricClientGameTest {
         }
 
         picture("bench");
+
+        command("fill -24 -61 0 24 -62 40 water");
+        command("fill -24 -60 0 24 -60 48 air");
+
+        for (int x = -20; x <= 20; x += 8) {
+            command("setblock %d -60 -4 torch".formatted(x));
+            command("setblock %d -60 20 torch".formatted(x + 4));
+            command("setblock %d -61 20 stone".formatted(x + 4));
+            command("setblock %d -60 20 torch".formatted(x + 4));
+            command("summon cow %d -60 -2 {NoAI:1b}".formatted(x));
+            command("summon slime %d -60 -6 {NoAI:1b,Size:1}".formatted(x));
+        }
+
+        context.waitTicks(60);
+
+        for (int round = 0; round < 3; round++) {
+            measure("water and animals, off " + round, () -> VibrancySettings.enabled = false);
+            measure("water and animals, all " + round, () -> VibrancySettings.enabled = true);
+            measure("water and animals, no light on water " + round, () -> VibrancySettings.translucentLightEnabled = false);
+            VibrancySettings.translucentLightEnabled = true;
+            measure("water and animals, no sky light on entities " + round, () -> VibrancySettings.skyLightOnEntities = false);
+            VibrancySettings.skyLightOnEntities = true;
+        }
+
+        picture("bench-water");
     }
 
     private void measure(String name, Runnable setup) {
@@ -341,7 +374,23 @@ public final class VibrancyQa implements FabricClientGameTest {
     private static long frames;
     private static boolean redrawSkyMap;
 
+    private static boolean steadyBlockLight;
+
     static {
+        // the game's block light flickers at random, pictures could never be the same
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (steadyBlockLight) {
+                try {
+                    var extractor = GameRenderer.class.getDeclaredField("lightmapRenderStateExtractor");
+                    var flicker = extractor.getType().getDeclaredField("blockLightFlicker");
+                    extractor.setAccessible(true);
+                    flicker.setAccessible(true);
+                    flicker.setFloat(extractor.get(client.gameRenderer), 0);
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
         LevelRenderEvents.AFTER_RENDER_PASS.register(c -> {
             frames++;
 
@@ -454,6 +503,131 @@ public final class VibrancyQa implements FabricClientGameTest {
         stand(0.5, -56, 0.5, 0, 10);
         both("fog");
         command("fill -30 -60 -12 30 -53 62 air");
+    }
+
+    private void with(Runnable set, Runnable reset, String name) {
+        context.runOnClient(client -> set.run());
+        context.waitTicks(4);
+        picture(name);
+        context.runOnClient(client -> reset.run());
+        context.waitTicks(4);
+    }
+
+    /** Subtle lights, entity shadows and highlights, and the settings that turn them off. */
+    private void details() {
+        command("time set midnight");
+        clear();
+        command("fill -8 -60 12 8 -55 12 white_concrete");
+        command("setblock -5 -60 8 redstone_torch");
+        command("setblock -2 -60 8 sea_lantern");
+        command("setblock 0 -60 11 magma_block");
+        command("setblock 2 -60 7 redstone_block");
+        command("setblock 4 -60 6 candle[lit=true]");
+        command("setblock 5 -60 8 candle[lit=true,candles=4]");
+        command("fill 6 -60 10 6 -59 10 stone");
+        command("setblock 7 -60 10 redstone_torch");
+        stand(0.5, -57.5, 1.5, 0, 25);
+        both("subtle");
+        check("subtle sections rendered", SubtleLightStorage.INSTANCE.getRendered() > 0, SubtleLightStorage.INSTANCE.getRendered());
+
+        clear();
+        command("fill -8 -60 12 8 -55 12 white_concrete");
+        command("setblock 0 -60 5 torch");
+        command("summon slime 3.5 -60 8 {NoAI:1b,Size:2,Rotation:[180f,0f]}");
+        command("summon armor_stand -1.5 -60 7.5 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],equipment:{chest:{id:\"iron_chestplate\"},head:{id:\"iron_helmet\"},legs:{id:\"golden_leggings\"}}}");
+        command("summon cow -5 -60 7 {NoAI:1b,Rotation:[180f,0f]}");
+        stand(0.5, -57.5, -1.5, 0, 22);
+        both("entities");
+        with(() -> VibrancySettings.specularEnabled = false, () -> VibrancySettings.specularEnabled = true, "entities-no-specular");
+        with(() -> VibrancySettings.hideVanillaEntityShadows = false, () -> VibrancySettings.hideVanillaEntityShadows = true, "entities-vanilla-shadows");
+        command("setblock 0 -60 5 air");
+        command("time set 3000");
+        both("entities-day");
+        with(() -> VibrancySettings.skyLightOnEntities = false, () -> VibrancySettings.skyLightOnEntities = true, "entities-day-no-sky-light");
+        command("fill -8 -56 4 8 -56 12 stone");
+        command("time set midnight");
+        context.waitTicks(20);
+        picture("entities-unlit");
+        command("fill -8 -56 4 8 -56 12 air");
+        command("kill @e[type=!player]");
+    }
+
+    private void lightLimit() {
+        clear();
+
+        for (int x = -6; x <= 6; x += 3) {
+            for (int z = 2; z <= 18; z += 4) {
+                command("setblock %d -60 %d lantern".formatted(x, z));
+            }
+        }
+
+        stand(0.5, -54, -3.5, 0, 28);
+        context.waitTicks(10);
+        picture("limit-off");
+        context.runOnClient(client -> VibrancySettings.maxRaytracedLights = 12);
+        context.waitTicks(3);
+        picture("limit-fading");
+        context.waitTicks(30);
+        picture("limit-12");
+        check("the limit holds", BlockLightRenderer.INSTANCE.getRendered() <= 12, BlockLightRenderer.INSTANCE.getRendered());
+        List<Float> fades = context.computeOnClient(client -> BlockLightRenderer.INSTANCE.getVisible().stream().map(RaytracedLight::getLimitFade).toList());
+        check("the last light is nearly gone", fades.getFirst() == 1 && fades.getLast() < 0.6f, fades);
+        checks.put("fades", fades.toString());
+        context.runOnClient(client -> VibrancySettings.maxRaytracedLights = 400);
+    }
+
+    /** The game's light alone, as it is and smoothed. Nothing in here moves, so that pictures can be compared. */
+    private void vanillaLight() {
+        steadyBlockLight = true;
+        command("time set midnight");
+        clear();
+        command("fill -8 -60 14 8 -54 14 white_concrete");
+        command("fill -8 -60 2 -8 -54 14 white_concrete");
+        command("setblock -5 -60 10 sea_lantern");
+        command("setblock 3 -60 7 lantern");
+        command("fill 0 -60 9 0 -58 13 stone_bricks");
+        command("fill 4 -60 10 6 -60 12 oak_stairs");
+        command("setblock 1 -60 5 smooth_stone_slab");
+        command("setblock 2 -60 4 short_grass");
+        command("setblock 5 -60 5 oak_fence");
+        command("fill -5 -61 3 -2 -61 6 glass");
+        stand(0.5, -56, -1.5, 0, 25);
+        context.runOnClient(client -> {
+            VibrancySettings.raytracedLightsEnabled = false;
+            VibrancySettings.subtleLightsEnabled = false;
+            VibrancySettings.skyLightEnabled = false;
+        });
+        context.waitTicks(20);
+        vanillaLightPicture("vanilla-unchanged", true, false);
+        vanillaLightPicture("vanilla-smooth", true, true);
+        vanillaLightPicture("vanilla-master-off", false, true);
+        vanillaLightPicture("vanilla-unchanged-again", true, false);
+        command("time set noon");
+        command("fill -8 -55 8 8 -55 13 stone");
+        vanillaLightPicture("vanilla-day-unchanged", true, false);
+        vanillaLightPicture("vanilla-day-smooth", true, true);
+        int block = context.computeOnClient(client -> client.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, new net.minecraft.core.BlockPos(3, -60, 6)));
+        check("the light level itself is unchanged", block == 14, block);
+
+        context.runOnClient(client -> {
+            VibrancySettings.raytracedLightsEnabled = true;
+            VibrancySettings.subtleLightsEnabled = true;
+            VibrancySettings.skyLightEnabled = true;
+        });
+        command("time set midnight");
+        vanillaLightPicture("all-lights-smooth", true, true);
+        vanillaLightPicture("all-lights-unchanged", true, false);
+    }
+
+    private void vanillaLightPicture(String name, boolean enabled, boolean smooth) {
+        context.runOnClient(client -> {
+            VibrancySettings.enabled = enabled;
+            VibrancySettings.vanillaLight = smooth ? VanillaLightMode.SMOOTH : VanillaLightMode.UNCHANGED;
+        });
+        context.waitTicks(10);
+        game.getConnection().waitForChunksRender();
+        context.waitTicks(40);
+        picture(name);
     }
 
     private void clear() {

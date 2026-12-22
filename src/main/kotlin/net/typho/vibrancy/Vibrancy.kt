@@ -10,11 +10,12 @@ import com.mojang.renderpearl.api.textures.GpuTextureView
 import com.thenathe.vibrancyvulkanized.VibrancySettings
 import com.thenathe.vibrancyvulkanized.render.BlockLightRenderer
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
+import com.thenathe.vibrancyvulkanized.render.EntityMaterials
 import com.thenathe.vibrancyvulkanized.render.LightFrame
 import com.thenathe.vibrancyvulkanized.render.QuadIndices
 import com.thenathe.vibrancyvulkanized.render.SubtleLightAtlas
 import com.thenathe.vibrancyvulkanized.render.TranslucentDepth
-import com.thenathe.vibrancyvulkanized.render.WaterTransmission
+import com.thenathe.vibrancyvulkanized.render.VanillaLight
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
@@ -25,6 +26,7 @@ import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
@@ -348,6 +350,7 @@ object Vibrancy : ClientModInitializer {
             sectionsChangedThisFrame = 0
         }
 
+        ClientTickEvents.END_CLIENT_TICK.register(VanillaLight::tick)
         ClientLifecycleEvents.CLIENT_STOPPING.register {
             BlockLightRenderer.close()
             SkyLight.shadows.close()
@@ -358,5 +361,6 @@ object Vibrancy : ClientModInitializer {
         val resources = ResourceLoader.get(PackType.CLIENT_RESOURCES)
         resources.registerReloadListener(id("block_lights"), BlockLightInfoLoader)
         resources.registerReloadListener(id("sky_lights"), SkyLightInfoLoader)
+        resources.registerReloadListener(id("entity_materials"), EntityMaterials)
     }
 }

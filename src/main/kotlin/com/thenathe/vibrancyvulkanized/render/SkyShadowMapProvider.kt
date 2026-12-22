@@ -29,6 +29,7 @@ class SkyShadowMapProvider : SkyShadowProvider {
     companion object {
         private const val FLAG_DYNAMIC = 1
         private const val FLAG_TRANSLUCENT = 2
+        private const val FLAG_DYNAMIC_TINT = 4
         /** The map's centre moves in steps of this many blocks. */
         private const val CENTER_STEP = 2
 
@@ -47,8 +48,11 @@ class SkyShadowMapProvider : SkyShadowProvider {
     private var solid: ShadowMap? = null
     private var translucent: ShadowMap? = null
     private var dynamic: ShadowMap? = null
+    /** For slimes and other translucent models, created when there is one. */
+    private var dynamicTint: ShadowMap? = null
     private var hasTranslucent = false
     private var hasDynamic = false
+    private var hasDynamicTint = false
 
     private val drawnMatrix = Matrix4f().zero()
     private var centerX = 0
@@ -68,6 +72,8 @@ class SkyShadowMapProvider : SkyShadowProvider {
     override val bindGroupLayout: BindGroupLayout = BindGroupLayout.builder()
         .withUniform("u_ShadowTex", UniformType.COMBINED_IMAGE_SAMPLER)
         .withUniform("u_DynamicShadowTex", UniformType.COMBINED_IMAGE_SAMPLER)
+        .withUniform("u_DynamicTintTex", UniformType.COMBINED_IMAGE_SAMPLER)
+        .withUniform("u_DynamicTintDepthTex", UniformType.COMBINED_IMAGE_SAMPLER)
         .withUniform("u_TranslucentColorTex", UniformType.COMBINED_IMAGE_SAMPLER)
         .withUniform("u_TranslucentDepthTex", UniformType.COMBINED_IMAGE_SAMPLER)
         .build()
@@ -209,6 +215,7 @@ class SkyShadowMapProvider : SkyShadowProvider {
         }
 
         hasDynamic = entities.isNotEmpty()
+        hasDynamicTint = translucent != null && entities.any { it.castsTint }
 
         if (!hasDynamic) {
             return
@@ -221,15 +228,26 @@ class SkyShadowMapProvider : SkyShadowProvider {
             Matrix4f()
         )
 
-        dynamic!!.update({ "Update sky light entity shadow map" }) { pass ->
-            for (draw in entities.flatMap { it.draws }) {
-                if (!LightPipelines.use(pass, LightPipelines.skyLightShadowMap(false, draw.format))) {
+        drawEntities(dynamic!!, entities.flatMap { it.draws }, matrix)
+
+        if (hasDynamicTint) {
+            val tint = dynamicTint ?: ShadowMap(solid!!.width / 4, solid!!.height / 4, true, "Sky light entity tint map").also { dynamicTint = it }
+            drawEntities(tint, entities.flatMap { it.draws }.filter { it.castsTint }, matrix)
+        }
+    }
+
+    private fun drawEntities(map: ShadowMap, draws: List<EntityGeometry.Draw>, matrix: Matrix4f) {
+        val isTint = map.hasColor
+
+        map.update({ if (isTint) "Update sky light entity tint map" else "Update sky light entity shadow map" }) { pass ->
+            for (draw in draws) {
+                if (!LightPipelines.use(pass, LightPipelines.skyLightShadowMap(isTint, draw.format))) {
                     continue
                 }
 
                 PushConstants.begin()
                     .mat4(matrix)
-                    .vec4(0f, 0f, 0f, 0f)
+                    .vec4(0f, 0f, 0f, if (isTint || !hasDynamicTint) EntityGeometry.CUTOUT else draw.shadowCutoff)
                     .push(pass)
                 draw.draw(pass)
             }
@@ -239,22 +257,29 @@ class SkyShadowMapProvider : SkyShadowProvider {
     override fun bind(pass: RenderPass): Int {
         val sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
         val tint = translucent.takeIf { hasTranslucent } ?: ShadowMap.empty
+        val entityTint = dynamicTint.takeIf { hasDynamicTint } ?: ShadowMap.empty
 
         pass.setUniform("u_ShadowTex", solid!!.depth, sampler)
         pass.setUniform("u_DynamicShadowTex", (dynamic.takeIf { hasDynamic } ?: ShadowMap.empty).depth, sampler)
+        pass.setUniform("u_DynamicTintTex", entityTint.color, sampler)
+        pass.setUniform("u_DynamicTintDepthTex", entityTint.depth, sampler)
         pass.setUniform("u_TranslucentColorTex", tint.color, sampler)
         pass.setUniform("u_TranslucentDepthTex", tint.depth, sampler)
 
-        return (if (hasDynamic) FLAG_DYNAMIC else 0) or (if (hasTranslucent) FLAG_TRANSLUCENT else 0)
+        return (if (hasDynamic) FLAG_DYNAMIC else 0) or
+            (if (hasTranslucent) FLAG_TRANSLUCENT else 0) or
+            (if (hasDynamicTint) FLAG_DYNAMIC_TINT else 0)
     }
 
     private fun closeMaps() {
         solid?.close()
         translucent?.close()
         dynamic?.close()
+        dynamicTint?.close()
         solid = null
         translucent = null
         dynamic = null
+        dynamicTint = null
     }
 
     override fun close() {

@@ -130,10 +130,11 @@ open class SubtleLightSection(
 
             val blocks = chunk.getSection(yIndex)
 
-            // the part of the neighbour that is in this section's grid, which starts one block before the section
+            // The part of the neighbour that shines into this section's grid. The grid starts one block before the section, and
+            // lights reach one block further than their own.
             fun range(offset: Int) = when (offset) {
-                -1 -> 15..15
-                1 -> 0..0
+                -1 -> 14..15
+                1 -> 0..1
                 else -> 0..15
             }
 
@@ -145,7 +146,7 @@ open class SubtleLightSection(
                 for (z in range(offsetZ)) {
                     for (x in range(offsetX)) {
                         val info = registry[blocks.getBlockState(x, y, z)] ?: continue
-                        grid.set(x + offsetX * 16 + 1, y + offsetY * 16 + 1, z + offsetZ * 16 + 1, info.color)
+                        grid.add(x + offsetX * 16 + 1, y + offsetY * 16 + 1, z + offsetZ * 16 + 1, info.color, info.flicker)
                     }
                 }
             }
@@ -177,6 +178,13 @@ open class SubtleLightSection(
                 VibrancySettings.subtleLightBrightness
             )
             .vec4(tile.x.toFloat(), tile.y.toFloat(), frame.ageOf(region), region.id.toFloat())
+            .vec4(
+                // only for a pattern, so it doesn't matter where it starts over
+                Math.floorMod(region.originX, 1024).toFloat(),
+                Math.floorMod(region.originZ, 1024).toFloat(),
+                (frame.gameTime % 24000L + frame.partialTick) / 20f,
+                VibrancySettings.flickerStrength
+            )
             .push(pass)
         pass.setVertexBuffer(0, resources.geometryBuffer.slice())
         draws.draw(pass)

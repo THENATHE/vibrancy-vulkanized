@@ -6,7 +6,7 @@
 
 layout(push_constant) uniform SkyShadowMap {
     mat4 u_SkyMat;
-    vec4 u_Origin; // terrain: region origin relative to the point the map is centred on
+    vec4 u_Origin; // terrain: region origin relative to the point the map is centred on, w: alpha below which entities are left out
 };
 
 uniform sampler2D u_BlockTex;
@@ -41,7 +41,7 @@ void main() {
 #else
     vec3 position = Position;
 
-    v_AlphaCutoff = 0.1;
+    v_AlphaCutoff = u_Origin.w;
     v_TexCoord = UV0;
 #ifdef HAS_COLOR
     v_Color = Color;

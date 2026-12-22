@@ -7,6 +7,7 @@ import com.thenathe.vibrancyvulkanized.render.CubeShadowProjection
 import com.thenathe.vibrancyvulkanized.render.DrawList
 import com.thenathe.vibrancyvulkanized.render.EntityGeometry
 import com.thenathe.vibrancyvulkanized.render.LightFrame
+import com.thenathe.vibrancyvulkanized.render.LightLimit
 import com.thenathe.vibrancyvulkanized.render.LightPipelines
 import com.thenathe.vibrancyvulkanized.render.PushConstants
 import com.thenathe.vibrancyvulkanized.render.ScissorRect
@@ -68,6 +69,11 @@ open class RaytracedLight(
     @JvmField
     var distanceSquared = 0.0
 
+    /** Below 1 for the furthest lights when there are too many, see [LightLimit]. */
+    var limitFade = 1f
+        private set
+    private var lastVisible = Long.MIN_VALUE
+
     var animatedTextures: Collection<TextureAtlasSprite> = listOf()
         protected set
     var animatedCutout = false
@@ -103,6 +109,12 @@ open class RaytracedLight(
 
     fun updateDistance(camera: CameraTransform) {
         distanceSquared = Mth.square(x - camera.x) + Mth.square(y - camera.y) + Mth.square(z - camera.z)
+    }
+
+    /** [frame] counts up by one with every frame. A light that just came into view doesn't have to fade in. */
+    fun updateLimitFade(target: Float, frame: Long, seconds: Float) {
+        limitFade = if (lastVisible == frame - 1) LightLimit.approach(limitFade, target, seconds) else target
+        lastVisible = frame
     }
 
     fun isCulled(viewport: Viewport): Boolean {
@@ -205,7 +217,7 @@ open class RaytracedLight(
 
     /** Colour for this frame, flickering lights change it a little over time. */
     private fun color(frame: LightFrame): Vector3f {
-        var brightness = VibrancySettings.raytracedLightBrightness
+        var brightness = VibrancySettings.raytracedLightBrightness * limitFade
 
         if (info.flicker > 0f) {
             val time = (frame.gameTime % 24000L + frame.partialTick) / 20f * 4f

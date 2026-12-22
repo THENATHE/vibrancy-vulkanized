@@ -138,7 +138,7 @@ object LightPipelines {
             withBindGroupLayout(lightTexture)
             withCull(true)
             withColorTargetState(additive)
-            withPushConstantSize(2 * PushConstants.VEC4)
+            withPushConstantSize(3 * PushConstants.VEC4)
         }
 
     /** Pass null for [format] to get the terrain version. */
